@@ -1,0 +1,51 @@
+# Visual Studio
+*.suo
+*.user
+*.sdf
+*.opensdf
+*.cachefile
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.ipch
+*.tlog
+*.log
+*.obj
+*.pch
+*.res
+*.aps
+*.ncb
+*.plg
+*.bsc
+*.dsp
+*.dsw
+*.vcproj
+
+# Build folders
+Debug/
+Release/
+x64/
+Win32/
+ipch/
+.vs/
+
+# SFML libs (тяжёлые, качаются отдельно — см. README)
+#SFML-*/
+#*.dll
+#*.lib
+
+# Ресурсы (если много и большие — тоже не коммитим)
+# resources/
+# Resources/
+
+# Прочее
+*.exe
+*.out
+*.o
+*.a
+*.so
+*.dylib
+*.zip
+*.rar
+*.7z
