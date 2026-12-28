@@ -1,6 +1,14 @@
 ﻿#include "GameUI.h"
 #include <iostream>
 
+// Помощник: int → sf::String (цифры ASCII, so конвертация безопасна)
+static sf::String SfInt(int v)
+{
+    char buf[24];
+    sprintf(buf, "%d", v);
+    return sf::String(buf);
+}
+
 GameUI::GameUI()
     : abilityCount_(4),
       hoveredAbility_(-1),
@@ -29,7 +37,6 @@ void GameUI::Init(unsigned int abilityCount)
 
 void GameUI::SetAbilities(const std::vector<Ability>& list)
 {
-    // Идемпотентно: переписываем слоты, не реаллоцируя
     if (abilities_.size() < abilityCount_)
         abilities_.resize(abilityCount_);
 
@@ -47,9 +54,9 @@ void GameUI::SetItems(const std::vector<Item>& list)
     while (items_.size() < 9) items_.push_back(Item());
 }
 
-const std::string& GameUI::AbilityName(int idx) const
+const sf::String& GameUI::AbilityName(int idx) const
 {
-    static std::string empty;
+    static sf::String empty;
     if (idx < 0 || idx >= (int)abilities_.size()) return empty;
     return abilities_[idx].name;
 }
@@ -113,8 +120,7 @@ int GameUI::ItemAt(sf::Vector2f p) const
 
 void GameUI::Update(float dt, sf::RenderWindow& window)
 {
-    (void)dt;   // dt не используется: кулдауны тикает Hero
-
+    (void)dt;
     Layout(window);
 
     sf::Vector2i mp = sf::Mouse::getPosition(window);
@@ -133,7 +139,6 @@ bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
     if (ai >= 0)
     {
         Ability& ab = abilities_[ai];
-        // Только заявка. Валидация (мана, кд, цель) и запуск кд — в Hero::TryCast.
         if (ab.IsClickable() && ab.IsReady())
             pendingCast_ = ai;
         return true;
@@ -206,7 +211,7 @@ void GameUI::RenderSlot(sf::RenderWindow& window, const sf::FloatRect& r,
         sf::Text t;
         t.setFont(uiFont_);
         t.setCharacterSize((unsigned int)(r.width * 0.5f));
-        t.setString(std::string(1, letter));
+        t.setString(std::string(1, letter));   // ASCII-буква, ок
         t.setFillColor(sf::Color(255, 255, 255, passive ? 160 : 255));
         sf::FloatRect gb = t.getLocalBounds();
         t.setOrigin(gb.left + gb.width / 2.f, gb.top + gb.height / 2.f);
@@ -240,27 +245,45 @@ void GameUI::RenderAbilityTooltip(sf::RenderWindow& window, int idx)
     const Ability& ab = abilities_[idx];
     const sf::FloatRect& r = abilityRects_[idx];
 
-    std::string txt;
+    sf::String txt;
     txt += ab.name;
-    txt += "\n";
+    txt += L"\n";
     txt += ab.description;
-    txt += "\n\n";
-    txt += std::string("Тип: ") + Ability::TypeName(ab.type) + "\n";
-    txt += std::string("Цель: ") + Ability::TargetName(ab.target) + "\n";
+    txt += L"\n\n";
+    txt += L"Тип: ";  txt += Ability::TypeName(ab.type);    txt += L"\n";
+    txt += L"Цель: "; txt += Ability::TargetName(ab.target); txt += L"\n";
     if (ab.manaCost > 0)
-        txt += "Мана: " + oh::ToString(ab.manaCost) + "\n";
+    {
+        txt += L"Мана: "; txt += SfInt(ab.manaCost); txt += L"\n";
+    }
     if (ab.cooldown > 0.f)
-        txt += "КД: " + oh::ToString((int)ab.cooldown) + " с\n";
+    {
+        txt += L"КД: "; txt += SfInt((int)ab.cooldown); txt += L" с\n";
+    }
     if (ab.range > 0.f)
-        txt += "Дальность: " + oh::ToString((int)ab.range) + "\n";
+    {
+        txt += L"Дальность: "; txt += SfInt((int)ab.range); txt += L"\n";
+    }
     if (ab.radius > 0.f)
-        txt += "Радиус: " + oh::ToString((int)ab.radius) + "\n";
+    {
+        txt += L"Радиус: "; txt += SfInt((int)ab.radius); txt += L"\n";
+    }
     if (ab.passiveChance > 0.f)
-        txt += "Шанс: " + oh::ToString((int)(ab.passiveChance * 100.f)) + "%\n";
+    {
+        txt += L"Шанс: "; txt += SfInt((int)(ab.passiveChance * 100.f)); txt += L"%\n";
+    }
     if (ab.type == AbilityType::Toggle)
-        txt += std::string("Состояние: ") + (ab.toggled ? "вкл" : "выкл") + "\n";
-    if (!ab.hotkeyLabel.empty())
-        txt += "Клавиша: " + ab.hotkeyLabel + "\n";
+    {
+        txt += L"Состояние: ";
+        txt += (ab.toggled ? L"вкл" : L"выкл");
+        txt += L"\n";
+    }
+    if (!ab.hotkeyLabel.isEmpty())
+    {
+        txt += L"Клавиша: ";
+        txt += ab.hotkeyLabel;
+        txt += L"\n";
+    }
 
     if (!hasFont_) return;
 
@@ -299,14 +322,14 @@ void GameUI::RenderItemTooltip(sf::RenderWindow& window, int idx)
     const Item& it = items_[idx];
     const sf::FloatRect& r = itemRects_[idx];
 
-    std::string txt;
+    sf::String txt;
     txt += it.name;
-    txt += "\n";
+    txt += L"\n";
     txt += it.description;
     if (it.stack > 1)
     {
-        txt += "\n";
-        txt += "Количество: " + oh::ToString(it.stack);
+        txt += L"\n";
+        txt += L"Количество: "; txt += SfInt(it.stack);
     }
 
     if (!hasFont_) return;
@@ -343,7 +366,7 @@ void GameUI::Render(sf::RenderWindow& window)
     for (std::size_t i = 0; i < abilityRects_.size(); ++i)
     {
         const Ability& ab = abilities_[i];
-        bool empty = ab.name.empty();
+        bool empty = ab.name.isEmpty();
 
         float cdFrac = 0.f;
         if (ab.cooldown > 0.f && ab.cooldownLeft > 0.f)
@@ -355,7 +378,7 @@ void GameUI::Render(sf::RenderWindow& window)
                    (int)i == hoveredAbility_ && !empty,
                    cdFrac, ab.toggled, ab.IsPassive() || empty);
 
-        if (hasFont_ && !empty && !ab.hotkeyLabel.empty())
+        if (hasFont_ && !empty && !ab.hotkeyLabel.isEmpty())
         {
             sf::Text hk;
             hk.setFont(uiFont_);
@@ -372,7 +395,7 @@ void GameUI::Render(sf::RenderWindow& window)
             sf::Text ct;
             ct.setFont(uiFont_);
             ct.setCharacterSize(18);
-            ct.setString(oh::ToString(secs));
+            ct.setString(SfInt(secs));
             ct.setFillColor(sf::Color::White);
             sf::FloatRect gb = ct.getLocalBounds();
             ct.setOrigin(gb.left + gb.width / 2.f, gb.top + gb.height / 2.f);
@@ -397,7 +420,7 @@ void GameUI::Render(sf::RenderWindow& window)
         }
     }
 
-    if (hoveredAbility_ >= 0 && !abilities_[hoveredAbility_].name.empty())
+    if (hoveredAbility_ >= 0 && !abilities_[hoveredAbility_].name.isEmpty())
         RenderAbilityTooltip(window, hoveredAbility_);
     else if (hoveredItem_ >= 0 && !items_[hoveredItem_].Empty())
         RenderItemTooltip(window, hoveredItem_);

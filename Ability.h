@@ -3,20 +3,20 @@
 
 enum class AbilityType
 {
-    Passive,        // постоянная (всегда работает)
-    PassiveChance,  // пассивная с шансом срабатывания
-    Active,         // активная (нажал — сработала)
-    Toggle,         // переключаемая (нажал — вкл/выкл)
-    Channeled       // поддерживаемая (удерживаешь — работает)
+    Passive,
+    PassiveChance,
+    Active,
+    Toggle,
+    Channeled
 };
 
 enum class AbilityTarget
 {
-    None,   // без цели (мгновенная)
-    Self,   // на себя
-    Unit,   // цель-юнит
-    Point,  // цель-точка
-    Area    // по области (точка + радиус)
+    None,
+    Self,
+    Unit,
+    Point,
+    Area
 };
 
 enum class EffectId
@@ -47,14 +47,14 @@ public:
     {}
 
     // Данные
-    std::string name;
-    std::string description;
+    sf::String  name;
+    sf::String  description;
     char        iconLetter;
     sf::Color   iconColor;
-    std::string hotkeyLabel;   // "Q", "W", ...
-	EffectId effectId;
-    int      damage;
-    float    stunDuration;
+    sf::String  hotkeyLabel;
+    EffectId    effectId;
+    int         damage;
+    float       stunDuration;
 
     AbilityType   type;
     AbilityTarget target;
@@ -62,7 +62,7 @@ public:
     float         radius;
     int           manaCost;
     float         cooldown;
-    float         passiveChance;   // 0..1
+    float         passiveChance;
 
     // Runtime
     float cooldownLeft;
@@ -79,36 +79,36 @@ public:
     void StartCooldown() { cooldownLeft = cooldown; }
     void Toggle()        { toggled = !toggled; }
 
-    bool IsPassive()   const
+    bool IsPassive() const
     {
         return type == AbilityType::Passive || type == AbilityType::PassiveChance;
     }
     bool IsClickable() const { return !IsPassive(); }
 
-    static const char* TypeName(AbilityType t)
+    static sf::String TypeName(AbilityType t)
     {
         switch (t)
         {
-            case AbilityType::Passive:       return "Пассивная";
-            case AbilityType::PassiveChance: return "Пассивная (шанс)";
-            case AbilityType::Active:        return "Активная";
-            case AbilityType::Toggle:        return "Переключаемая";
-            case AbilityType::Channeled:     return "Поддерживаемая";
+            case AbilityType::Passive:       return L"Пассивная";
+            case AbilityType::PassiveChance: return L"Пассивная (шанс)";
+            case AbilityType::Active:        return L"Активная";
+            case AbilityType::Toggle:        return L"Переключаемая";
+            case AbilityType::Channeled:     return L"Поддерживаемая";
         }
-        return "?";
+        return L"?";
     }
 
-    static const char* TargetName(AbilityTarget t)
+    static sf::String TargetName(AbilityTarget t)
     {
         switch (t)
         {
-            case AbilityTarget::None:  return "Без цели";
-            case AbilityTarget::Self:  return "На себя";
-            case AbilityTarget::Unit:  return "Цель-юнит";
-            case AbilityTarget::Point: return "Цель-точка";
-            case AbilityTarget::Area:  return "По области";
+            case AbilityTarget::None:  return L"Без цели";
+            case AbilityTarget::Self:  return L"На себя";
+            case AbilityTarget::Unit:  return L"Цель-юнит";
+            case AbilityTarget::Point: return L"Цель-точка";
+            case AbilityTarget::Area:  return L"По области";
         }
-        return "?";
+        return L"?";
     }
 };
 
@@ -121,11 +121,11 @@ public:
         , stack(0)
     {}
 
-    std::string name;
-    std::string description;
-    char        iconLetter;
-    sf::Color   iconColor;
-    int         stack;
+    sf::String name;
+    sf::String description;
+    char       iconLetter;
+    sf::Color  iconColor;
+    int        stack;
 
-    bool Empty() const { return name.empty(); }
+    bool Empty() const { return name.isEmpty(); }
 };

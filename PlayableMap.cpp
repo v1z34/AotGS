@@ -89,12 +89,12 @@ PlayableMap::PlayableMap()
     ui_.Init((unsigned int)hero.AbilityCount());
     ui_.SetAbilities(hero.Abilities());
 
-    std::vector<Item> items;
-    Item it1; it1.name = "Деревянный щит";     it1.description = "+2 к защите.";
+        std::vector<Item> items;
+    Item it1; it1.name = L"Деревянный щит";     it1.description = L"+2 к защите.";
               it1.iconLetter = 'S'; it1.iconColor = sf::Color(150,110,70);  it1.stack = 1; items.push_back(it1);
-    Item it2; it2.name = "Перчатки скорости";  it2.description = "+10% к скорости атаки.";
+    Item it2; it2.name = L"Перчатки скорости";  it2.description = L"+10% к скорости атаки.";
               it2.iconLetter = 'G'; it2.iconColor = sf::Color(180,160,60);  it2.stack = 1; items.push_back(it2);
-    Item it3; it3.name = "Стальной клинок";    it3.description = "+15 к урону.";
+    Item it3; it3.name = L"Стальной клинок";    it3.description = L"+15 к урону.";
               it3.iconLetter = 'W'; it3.iconColor = sf::Color(160,170,180); it3.stack = 1; items.push_back(it3);
     while (items.size() < 9) items.push_back(Item());
     ui_.SetItems(items);

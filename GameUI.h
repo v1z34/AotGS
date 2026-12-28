@@ -6,7 +6,7 @@ class GameUI
 public:
     GameUI();
 
-    void Init(unsigned int abilityCount);   // 4..7
+    void Init(unsigned int abilityCount);
     void SetAbilities(const std::vector<Ability>& list);
     void SetItems(const std::vector<Item>& list);
 
@@ -20,7 +20,7 @@ public:
     int ConsumeCastRequest();
     int ConsumeItemRequest();
 
-    const std::string& AbilityName(int idx) const;
+    const sf::String& AbilityName(int idx) const;
 
 private:
     void Layout(sf::RenderWindow& window);

@@ -3,12 +3,12 @@
 Ability AbilityFactory::MakeStunShot()
 {
     Ability a;
-    a.name        = "Оглушающий выстрел";
-    a.description = "Выпускает снаряд в указанного врага.\n"
-                    "Наносит 40 урона и оглушает на 2 секунды.";
+    a.name        = L"Оглушающий выстрел";
+    a.description = L"Выпускает снаряд в указанного врага.\n"
+                    L"Наносит 40 урона и оглушает на 2 секунды.";
     a.iconLetter  = 'S';
     a.iconColor   = sf::Color(255, 220, 60);
-    a.hotkeyLabel = "Q";
+    a.hotkeyLabel = L"Q";
     a.type        = AbilityType::Active;
     a.target      = AbilityTarget::Unit;
     a.range       = 700.f;
@@ -23,8 +23,8 @@ Ability AbilityFactory::MakeStunShot()
 Ability AbilityFactory::MakeEndurance()
 {
     Ability a;
-    a.name        = "Выносливость";
-    a.description = "Пассивная: +10% к максимальному здоровью.";
+    a.name        = L"Выносливость";
+    a.description = L"Пассивная: +10% к максимальному здоровью.";
     a.iconLetter  = 'E';
     a.iconColor   = sf::Color(80, 160, 80);
     a.type        = AbilityType::Passive;
@@ -34,8 +34,9 @@ Ability AbilityFactory::MakeEndurance()
 Ability AbilityFactory::MakeCritStrike()
 {
     Ability a;
-    a.name        = "Критический удар";
-    a.description = "Пассивная: с шансом 25% обычная атака\nнаносит двойной урон.";
+    a.name        = L"Критический удар";
+    a.description = L"Пассивная: с шансом 25% обычная атака\n"
+                    L"наносит двойной урон.";
     a.iconLetter  = 'C';
     a.iconColor   = sf::Color(200, 50, 50);
     a.type        = AbilityType::PassiveChance;
