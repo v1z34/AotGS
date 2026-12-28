@@ -77,17 +77,14 @@ PlayableMap::PlayableMap()
         sf::Color(70, 190, 100), 1);
 
     enemyPlayer_.CreateUnit(
-        map_.TileToWorldCenter(sf::Vector2i(109, 62)),
-        sf::Color(150, 80, 200), 1);
+    map_.TileToWorldCenter(sf::Vector2i(24, 62)),
+    sf::Color(150, 80, 200), 1);
 
-    enemyPlayer_.CreateUnit(
-        map_.TileToWorldCenter(sf::Vector2i(109, 66)),
-        sf::Color(210, 90, 70), 2);
+	enemyPlayer_.CreateUnit(
+    map_.TileToWorldCenter(sf::Vector2i(24, 66)),
+    sf::Color(210, 90, 70), 2);
 
     selected_ = &hero;
-    ui_.Init((unsigned int)hero.AbilityCount());
-    ui_.SetAbilities(hero.Abilities());
-
     ui_.Init((unsigned int)hero.AbilityCount());
     ui_.SetAbilities(hero.Abilities());
 

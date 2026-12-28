@@ -180,6 +180,41 @@ public:
     void Render(sf::RenderTarget& target) override
 	{
 	    renderer_.Render(target, physics_.Position());
+	
+	    const sf::Vector2f pos = physics_.Position();
+	    const float w = 44.f, h = 6.f;
+	    const float x = pos.x - w * 0.5f;
+	    const float y = pos.y - 30.f;
+	
+	    // HP
+	    sf::RectangleShape hpBg(sf::Vector2f(w, h));
+	    hpBg.setPosition(x, y);
+	    hpBg.setFillColor(sf::Color(30, 30, 30, 220));
+	    hpBg.setOutlineColor(sf::Color::Black);
+	    hpBg.setOutlineThickness(1.f);
+	    target.draw(hpBg);
+	
+	    float hpFrac = (health_.Max() > 0)
+	        ? (float)health_.Current() / (float)health_.Max() : 0.f;
+	    sf::RectangleShape hpBar(sf::Vector2f(w * hpFrac, h));
+	    hpBar.setPosition(x, y);
+	    hpBar.setFillColor(sf::Color(210, 50, 50));
+	    target.draw(hpBar);
+	
+	    // MP
+	    sf::RectangleShape mpBg(sf::Vector2f(w, h));
+	    mpBg.setPosition(x, y - h - 2.f);
+	    mpBg.setFillColor(sf::Color(30, 30, 30, 220));
+	    mpBg.setOutlineColor(sf::Color::Black);
+	    mpBg.setOutlineThickness(1.f);
+	    target.draw(mpBg);
+	
+	    float mpFrac = (mana_.Max() > 0)
+	        ? (float)mana_.Current() / (float)mana_.Max() : 0.f;
+	    sf::RectangleShape mpBar(sf::Vector2f(w * mpFrac, h));
+	    mpBar.setPosition(x, y - h - 2.f);
+	    mpBar.setFillColor(sf::Color(60, 120, 230));
+	    target.draw(mpBar);
 	}
 };
 
@@ -274,6 +309,25 @@ public:
     void Render(sf::RenderTarget& target) override
 	{
 	    renderer_.Render(target, physics_.Position());
+	
+	    const sf::Vector2f pos = physics_.Position();
+	    const float w = 36.f, h = 5.f;
+	    const float x = pos.x - w * 0.5f;
+	    const float y = pos.y - 26.f;
+	
+	    sf::RectangleShape bg(sf::Vector2f(w, h));
+	    bg.setPosition(x, y);
+	    bg.setFillColor(sf::Color(30, 30, 30, 220));
+	    bg.setOutlineColor(sf::Color::Black);
+	    bg.setOutlineThickness(1.f);
+	    target.draw(bg);
+	
+	    float frac = (health_.Max() > 0)
+	        ? (float)health_.Current() / (float)health_.Max() : 0.f;
+	    sf::RectangleShape bar(sf::Vector2f(w * frac, h));
+	    bar.setPosition(x, y);
+	    bar.setFillColor(sf::Color(210, 50, 50));
+	    target.draw(bar);
 	}
 };
 
@@ -296,9 +350,15 @@ inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* tar
             if (targetUnit->OwnerId() == ownerId_) return false;
             if (oh::Length(targetUnit->Position() - physics_.Position()) > ab.range) return false;
             break;
-        case EffectId::FireLeap:
-            if (oh::Length(targetPos - physics_.Position()) > ab.range) return false;
-            break;
+		case EffectId::FireLeap:
+			physics_.SetPosition(targetPos);
+			follower_.Clear();
+			physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+			break;
+        //case EffectId::FireLeap:
+        //    if (oh::Length(targetPos - physics_.Position()) > ab.range) return false;
+        //    break;
+
         default: return false;
     }
 
