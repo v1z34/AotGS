@@ -50,32 +50,22 @@ Ability AbilityFactory::MakeCritStrike()
 Ability AbilityFactory::MakeFireLeap()
 {
     Ability a;
-    a.name        = L"Прыжок огня";
+    a.name = L"Прыжок огня";
     a.description = L"Используя силы огня герой мгновенно перемещается в указанное место, "
                     L"обжигая противников рядом с героем, а также замедляет их.\n"
                     L"Дальность 400/500/600/700.";
-    a.iconLetter  = 'W';
-    a.iconColor   = sf::Color(220, 80, 40);
-    a.hotkeyLabel = L"W";
-    a.type        = AbilityType::Active;
-    a.target      = AbilityTarget::Point;
-    a.owner       = AbilityOwner::Hero;
-    a.effectId    = EffectId::FireLeap;
-    a.maxLevel    = 4;
-    a.currentLevel = 1;
-    a.radius      = 150.f;
-    a.manaCost    = 50;
-    a.slowDuration = 2.f;
+    a.iconLetter = 'W'; a.iconColor = sf::Color(220, 80, 40);
+    a.hotkeyLabel = L"W"; a.type = AbilityType::Active;
+    a.target = AbilityTarget::Point; a.owner = AbilityOwner::Hero;
+    a.effectId = EffectId::FireLeap;
+    a.maxLevel = 4; a.radius = 150.f; a.manaCost = 50; a.slowDuration = 2.f;
 
     a.damageByLevel[0] = 30.f;  a.damageByLevel[1] = 60.f;
     a.damageByLevel[2] = 90.f;  a.damageByLevel[3] = 120.f;
-
     a.slowByLevel[0] = 0.20f;   a.slowByLevel[1] = 0.30f;
     a.slowByLevel[2] = 0.40f;   a.slowByLevel[3] = 0.50f;
-
     a.rangeByLevel[0] = 400.f;  a.rangeByLevel[1] = 500.f;
     a.rangeByLevel[2] = 600.f;  a.rangeByLevel[3] = 700.f;
-
     a.cooldownByLevel[0] = 24.f; a.cooldownByLevel[1] = 21.f;
     a.cooldownByLevel[2] = 18.f; a.cooldownByLevel[3] = 15.f;
 

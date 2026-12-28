@@ -1,112 +1,330 @@
 ﻿#pragma once
-#include "OverHead.h"
+#include "Components.h"
+#include "Projectile.h"
+#include "Ability.h"
+#include "HeroBlueprint.h"
+#include <vector>
 
-class Health {
+class TileMap;
+
+class Character
+{
 public:
-    explicit Health(int maxHp = 100) : maxHp_(maxHp), hp_(maxHp) {}
-    void TakeDamage(int amount) { hp_ -= amount; if (hp_ < 0) hp_ = 0; }
-    void Heal(int amount) { hp_ += amount; if (hp_ > maxHp_) hp_ = maxHp_; }
-    void SetMax(int newMax)
+    virtual ~Character() {}
+    virtual sf::Vector2f Position() const = 0;
+    virtual sf::FloatRect Bounds() const = 0;
+    virtual void SetPath(const std::vector<sf::Vector2f>& path) = 0;
+    virtual void Update(float dt, TileMap& map) = 0;
+    virtual void Render(sf::RenderTarget& target) = 0;
+    virtual void TakeDamage(int amount) = 0;
+    virtual bool IsDead() const = 0;
+    virtual void SetTarget(Character* t) = 0;
+    virtual Character* Target() const = 0;
+    virtual int OwnerId() const = 0;
+    virtual float AttackRange() const = 0;
+    virtual void ApplyStun(float duration) = 0;
+    virtual bool IsStunned() const = 0;
+    virtual void ApplySlow(float percent, float duration) = 0;
+    virtual std::vector<Projectile> TakePendingProjectiles() = 0;
+    virtual bool TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit) = 0;
+    virtual int AbilityCount() const = 0;
+    virtual const std::vector<Ability>& Abilities() const = 0;
+};
+
+class Hero : public Character
+{
+private:
+    StatusEffects effects_;
+    std::vector<Ability> abilities_;
+    Health health_;
+    Mana mana_;
+    Regeneration hpRegen_, mpRegen_;
+    Experience exp_;
+    Physics physics_;
+    SpriteRenderer renderer_;
+    PathFollower follower_;
+    Attack attack_;
+    int ownerId_;
+    sf::Vector2f spawn_;
+    Character* target_;
+    std::vector<Projectile> pending_;
+    int level_;
+    float armor_, moveSpeed_;
+    int baseStr_, baseAgi_, baseInt_;
+    float gainStr_, gainAgi_, gainInt_;
+    PrimaryAttribute primary_;
+    int baseHp_, baseMp_;
+    float baseHpRegen_, baseMpRegen_;
+    float baseArmor_, baseAttackSpeed_;
+    int baseDmgMin_, baseDmgMax_;
+    bool attackRanged_;
+
+public:
+    Hero(const HeroBlueprint& bp, sf::Vector2f pos, int ownerId)
+        : health_(1), mana_(0), physics_(pos, sf::Vector2f(24.f, 24.f)),
+          renderer_(12.f, bp.color), follower_(),
+          attack_(bp.attackRange, bp.damageMin, bp.damageMax, bp.baseAttackSpeed, bp.attackRanged),
+          ownerId_(ownerId), spawn_(pos), target_(0),
+          level_(1), armor_(0.f), moveSpeed_(bp.moveSpeed),
+          baseStr_(bp.baseStr), baseAgi_(bp.baseAgi), baseInt_(bp.baseInt),
+          gainStr_(bp.gainStr), gainAgi_(bp.gainAgi), gainInt_(bp.gainInt),
+          primary_(bp.primary), baseHp_(bp.baseHp), baseMp_(bp.baseMp),
+          baseHpRegen_(bp.baseHpRegen), baseMpRegen_(bp.baseMpRegen),
+          baseArmor_(bp.baseArmor), baseAttackSpeed_(bp.baseAttackSpeed),
+          baseDmgMin_(bp.damageMin), baseDmgMax_(bp.damageMax),
+          attackRanged_(bp.attackRanged)
     {
-        if (newMax < 1) newMax = 1;
-        int missing = maxHp_ - hp_;
-        maxHp_ = newMax;
-        hp_ = maxHp_ - missing;
-        if (hp_ > maxHp_) hp_ = maxHp_;
-        if (hp_ < 1) hp_ = 1;
+        abilities_ = bp.abilities;
+        for (std::size_t i = 0; i < abilities_.size(); ++i)
+            abilities_[i].SetLevel(1);
+        health_.SetMax(100); health_.FullHeal();
+        mana_.SetMax(50); mana_.FullRestore();
+        RecalculateStats();
+        health_.FullHeal(); mana_.FullRestore();
     }
-    void FullHeal() { hp_ = maxHp_; }
-    bool IsDead() const { return hp_ <= 0; }
-    int Current() const { return hp_; }
-    int Max() const { return maxHp_; }
-private:
-    int maxHp_, hp_;
-};
 
-class Mana {
-public:
-    explicit Mana(int maxMp = 50) : maxMp_(maxMp), mp_(maxMp) {}
-    bool Spend(int amount) { if (mp_ < amount) return false; mp_ -= amount; return true; }
-    void Add(int amount) { mp_ += amount; if (mp_ > maxMp_) mp_ = maxMp_; }
-    void SetMax(int newMax)
+    sf::Vector2f Position() const { return physics_.Position(); }
+    sf::FloatRect Bounds() const { return physics_.Bounds(); }
+    void SetPath(const std::vector<sf::Vector2f>& path) { follower_.SetPath(path, physics_.Position()); }
+    void SetTarget(Character* t) { target_ = t; }
+    Character* Target() const { return target_; }
+    int OwnerId() const { return ownerId_; }
+    float AttackRange() const { return attack_.Range(); }
+    void TakeDamage(int amount) { health_.TakeDamage(amount); }
+    bool IsDead() const { return health_.IsDead(); }
+    void ApplyStun(float d) { effects_.AddStun(d); }
+    bool IsStunned() const { return effects_.HasStun(); }
+    void ApplySlow(float p, float d) { effects_.AddSlow(p, d); }
+
+    const std::vector<Ability>& Abilities() const { return abilities_; }
+    int AbilityCount() const { return (int)abilities_.size(); }
+    bool TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit);
+
+    void SetAbilities(const std::vector<Ability>& list)
     {
-        if (newMax < 0) newMax = 0;
-        int missing = maxMp_ - mp_;
-        maxMp_ = newMax;
-        mp_ = maxMp_ - missing;
-        if (mp_ > maxMp_) mp_ = maxMp_;
-        if (mp_ < 0) mp_ = 0;
+        abilities_ = list;
+        for (std::size_t i = 0; i < abilities_.size(); ++i)
+            abilities_[i].SetLevel(1);
     }
-    void FullRestore() { mp_ = maxMp_; }
-    int Current() const { return mp_; }
-    int Max() const { return maxMp_; }
-private:
-    int maxMp_, mp_;
-};
 
-class Regeneration {
-public:
-    Regeneration() : rate_(0.f), acc_(0.f) {}
-    explicit Regeneration(float ratePerSec) : rate_(ratePerSec), acc_(0.f) {}
-    void SetRate(float r) { rate_ = r; }
-    int Update(float dt)
+    Experience& GetExperience() { return exp_; }
+    int Level() const { return level_; }
+    float Armor() const { return armor_; }
+
+    void GainLevel()
     {
-        if (rate_ <= 0.f) return 0;
-        acc_ += dt * rate_;
-        int amount = (int)acc_;
-        if (amount > 0) acc_ -= (float)amount;
-        return amount;
-    }
-private:
-    float rate_, acc_;
-};
-
-class Experience { /* без изменений */ };
-
-class Physics { /* без изменений */ };
-
-class SpriteRenderer { /* без изменений */ };
-
-class PathFollower { /* без изменений */ };
-
-class Attack {
-public:
-    Attack(float range, int dmgMin, int dmgMax, float attackSpeed, bool ranged)
-        : range_(range), dmgMin_(dmgMin), dmgMax_(dmgMax),
-          attackSpeed_(attackSpeed), timer_(0.f), ranged_(ranged) {}
-    void Update(float dt) { if (timer_ > 0.f) timer_ -= dt; }
-    bool Ready() const { return timer_ <= 0.f; }
-    float Range() const { return range_; }
-    bool IsRanged() const { return ranged_; }
-    void StartCooldown() { timer_ = (attackSpeed_ > 0.01f) ? (1.f / attackSpeed_) : 1.f; }
-    int RollDamage() const {
-        if (dmgMin_ >= dmgMax_) return dmgMin_;
-        return dmgMin_ + (rand() % (dmgMax_ - dmgMin_ + 1));
-    }
-    void SetDamage(int minD, int maxD) { dmgMin_ = minD; dmgMax_ = maxD; }
-    void SetAttackSpeed(float v) { attackSpeed_ = v; }
-private:
-    float range_; int dmgMin_, dmgMax_; float attackSpeed_; float timer_; bool ranged_;
-};
-
-class StatusEffects {
-public:
-    StatusEffects() : stunLeft_(0.f), slowPercent_(0.f), slowLeft_(0.f) {}
-    void AddStun(float d) { if (d > stunLeft_) stunLeft_ = d; }
-    void AddSlow(float percent, float duration) {
-        if (percent > slowPercent_) slowPercent_ = percent;
-        if (duration > slowLeft_) slowLeft_ = duration;
-    }
-    void Update(float dt) {
-        if (stunLeft_ > 0.f) { stunLeft_ -= dt; if (stunLeft_ < 0.f) stunLeft_ = 0.f; }
-        if (slowLeft_ > 0.f) {
-            slowLeft_ -= dt;
-            if (slowLeft_ < 0.f) { slowLeft_ = 0.f; slowPercent_ = 0.f; }
+        if (level_ >= 30) return;
+        ++level_;
+        RecalculateStats();
+        for (std::size_t i = 0; i < abilities_.size(); ++i)
+        {
+            Ability& ab = abilities_[i];
+            if (ab.maxLevel > 1 && ab.currentLevel < ab.maxLevel)
+                ab.SetLevel(ab.currentLevel + 1);
         }
     }
-    bool HasStun() const { return stunLeft_ > 0.f; }
-    bool HasSlow() const { return slowLeft_ > 0.f; }
-    float SlowPercent() const { return slowPercent_; }
-private:
-    float stunLeft_, slowPercent_, slowLeft_;
+
+    void RecalculateStats()
+    {
+        float str = (float)baseStr_ + gainStr_ * (level_ - 1);
+        float agi = (float)baseAgi_ + gainAgi_ * (level_ - 1);
+        float intel = (float)baseInt_ + gainInt_ * (level_ - 1);
+
+        health_.SetMax(baseHp_ + (int)(str * oh::HP_PER_STR));
+        mana_.SetMax(baseMp_ + (int)(intel * oh::MP_PER_INT));
+        hpRegen_.SetRate(baseHpRegen_ + str * oh::HP_REGEN_PER_STR);
+        mpRegen_.SetRate(baseMpRegen_ + intel * oh::MP_REGEN_PER_INT);
+        armor_ = baseArmor_ + agi * oh::ARMOR_PER_AGI;
+        attack_.SetAttackSpeed(baseAttackSpeed_ + agi * oh::ATTACK_SPEED_PER_AGI);
+
+        float dmgBonus = 0.f;
+        if (primary_ == PrimaryAttribute::Strength) dmgBonus = str * oh::DAMAGE_PER_PRIMARY;
+        else if (primary_ == PrimaryAttribute::Agility) dmgBonus = agi * oh::DAMAGE_PER_PRIMARY;
+        else dmgBonus = intel * oh::DAMAGE_PER_PRIMARY;
+
+        attack_.SetDamage(baseDmgMin_ + (int)dmgBonus, baseDmgMax_ + (int)dmgBonus);
+    }
+
+    std::vector<Projectile> TakePendingProjectiles()
+    {
+        std::vector<Projectile> out; out.swap(pending_); return out;
+    }
+
+    void Update(float dt, TileMap& map) override
+    {
+        effects_.Update(dt);
+        for (std::size_t ai = 0; ai < abilities_.size(); ++ai) abilities_[ai].Update(dt);
+        if (effects_.HasStun()) { follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f)); physics_.Update(dt); return; }
+        int hpGain = hpRegen_.Update(dt); if (hpGain > 0) health_.Heal(hpGain);
+        int mpGain = mpRegen_.Update(dt); if (mpGain > 0) mana_.Add(mpGain);
+        attack_.Update(dt);
+        if (follower_.IsMoving()) {
+            float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
+            physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
+        } else physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+        physics_.Update(dt);
+        if (target_ != 0 && !target_->IsDead()) {
+            sf::Vector2f to = target_->Position() - physics_.Position();
+            if (oh::Length(to) <= attack_.Range()) {
+                follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+                if (attack_.Ready()) {
+                    attack_.StartCooldown();
+                    int dmg = attack_.RollDamage();
+                    if (attack_.IsRanged()) pending_.push_back(Projectile(physics_.Position(), target_, dmg));
+                    else target_->TakeDamage(dmg);
+                }
+            }
+        }
+    }
+
+    void Render(sf::RenderTarget& target) override { /* как было */ }
 };
+
+class Unit : public Character
+{
+private:
+    StatusEffects effects_;
+    std::vector<Ability> abilities_;
+    Health health_;
+    Physics physics_;
+    SpriteRenderer renderer_;
+    PathFollower follower_;
+    Attack attack_;
+    int ownerId_;
+    sf::Vector2f spawn_;
+    Character* target_;
+    int level_;
+    float armor_, moveSpeed_;
+    int baseHp_, hpPerLevel_;
+    float baseArmor_, armorPerLevel_;
+    int baseDmgMin_, baseDmgMax_, dmgPerLevel_;
+    float baseAttackSpeed_;
+    bool attackRanged_;
+
+public:
+    Unit(sf::Vector2f pos, sf::Color color, int ownerId, int level = 1)
+        : health_(60 + level * 10), physics_(pos, sf::Vector2f(24.f, 24.f)),
+          renderer_(12.f, color), follower_(),
+          attack_(80.f, 10, 14, 1.2f, false),
+          ownerId_(ownerId), spawn_(pos), target_(0),
+          level_(level), armor_(0.f), moveSpeed_(150.f),
+          baseHp_(60), hpPerLevel_(10), baseArmor_(0.f), armorPerLevel_(0.1f),
+          baseDmgMin_(10), baseDmgMax_(14), dmgPerLevel_(2),
+          baseAttackSpeed_(1.2f), attackRanged_(false)
+    {
+        RecalculateStats();
+        health_.FullHeal();
+    }
+
+    void ApplyStun(float d) { effects_.AddStun(d); }
+    bool IsStunned() const { return effects_.HasStun(); }
+    void ApplySlow(float p, float d) { effects_.AddSlow(p, d); }
+
+    sf::Vector2f Position() const { return physics_.Position(); }
+    sf::FloatRect Bounds() const { return physics_.Bounds(); }
+    void SetPath(const std::vector<sf::Vector2f>& path) { follower_.SetPath(path, physics_.Position()); }
+    void SetTarget(Character* t) { target_ = t; }
+    Character* Target() const { return target_; }
+    int OwnerId() const { return ownerId_; }
+    float AttackRange() const { return attack_.Range(); }
+    int Level() const { return level_; }
+    float Armor() const { return armor_; }
+    void TakeDamage(int amount) { health_.TakeDamage(amount); }
+    bool IsDead() const { return health_.IsDead(); }
+
+    void SetAbilities(const std::vector<Ability>& list) { abilities_ = list; }
+    const std::vector<Ability>& Abilities() const { return abilities_; }
+    int AbilityCount() const { return (int)abilities_.size(); }
+    bool TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit);
+
+    void RecalculateStats()
+    {
+        health_.SetMax(baseHp_ + (level_ - 1) * hpPerLevel_);
+        armor_ = baseArmor_ + (level_ - 1) * armorPerLevel_;
+        attack_.SetAttackSpeed(baseAttackSpeed_);
+        attack_.SetDamage(baseDmgMin_ + (level_ - 1) * dmgPerLevel_,
+                          baseDmgMax_ + (level_ - 1) * dmgPerLevel_);
+    }
+
+    std::vector<Projectile> TakePendingProjectiles() { return std::vector<Projectile>(); }
+
+    void Update(float dt, TileMap& map) override
+    {
+        effects_.Update(dt);
+        for (std::size_t ai = 0; ai < abilities_.size(); ++ai) abilities_[ai].Update(dt);
+        if (effects_.HasStun()) { follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f)); physics_.Update(dt); return; }
+        attack_.Update(dt);
+        if (follower_.IsMoving()) {
+            float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
+            physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
+        } else physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+        physics_.Update(dt);
+        if (target_ != 0 && !target_->IsDead()) {
+            sf::Vector2f to = target_->Position() - physics_.Position();
+            if (oh::Length(to) <= attack_.Range()) {
+                follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+                if (attack_.Ready()) { attack_.StartCooldown(); target_->TakeDamage(attack_.RollDamage()); }
+            }
+        }
+    }
+
+    void Render(sf::RenderTarget& target) override { /* как было */ }
+};
+
+inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit)
+{
+    if (abilityIdx < 0 || abilityIdx >= (int)abilities_.size()) return false;
+    Ability& ab = abilities_[abilityIdx];
+    if (!ab.IsReady()) return false;
+
+    if (ab.type == AbilityType::Toggle)
+    {
+        if (!mana_.Spend(ab.manaCost)) return false;
+        ab.toggled = !ab.toggled; ab.StartCooldown(); return true;
+    }
+
+    switch (ab.effectId)
+    {
+        case EffectId::StunShot:
+            if (targetUnit == 0 || targetUnit->IsDead()) return false;
+            if (targetUnit->OwnerId() == ownerId_) return false;
+            if (oh::Length(targetUnit->Position() - physics_.Position()) > ab.range) return false;
+            break;
+        case EffectId::FireLeap:
+            if (oh::Length(targetPos - physics_.Position()) > ab.range) return false;
+            break;
+        default: return false;
+    }
+
+    if (!mana_.Spend(ab.manaCost)) return false;
+    ab.StartCooldown();
+
+    switch (ab.effectId)
+    {
+        case EffectId::StunShot:
+            pending_.push_back(Projectile(physics_.Position(), targetUnit, ab.damage, ab.stunDuration));
+            break;
+        case EffectId::FireLeap:
+            physics_.SetPosition(targetPos);
+            break;
+    }
+    return true;
+}
+
+inline bool Unit::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit)
+{
+    if (abilityIdx < 0 || abilityIdx >= (int)abilities_.size()) return false;
+    Ability& ab = abilities_[abilityIdx];
+    if (!ab.IsReady()) return false;
+    switch (ab.effectId)
+    {
+        case EffectId::StunShot:
+            if (targetUnit == 0 || targetUnit->IsDead()) return false;
+            if (targetUnit->OwnerId() == ownerId_) return false;
+            if (oh::Length(targetUnit->Position() - physics_.Position()) > ab.range) return false;
+            break;
+        default: return false;
+    }
+    ab.StartCooldown();
+    return true;
+}

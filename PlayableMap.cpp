@@ -1,5 +1,4 @@
 ﻿#include "PlayableMap.h"
-#include "AbilityFactory.h"
 #include "HeroFactory.h"
 
 PlayableMap::PlayableMap()
@@ -86,8 +85,8 @@ PlayableMap::PlayableMap()
         sf::Color(210, 90, 70), 2);
 
     selected_ = &hero;
-
-    hero.SetAbilities(AbilityFactory::MakeMageSet());
+    ui_.Init((unsigned int)hero.AbilityCount());
+    ui_.SetAbilities(hero.Abilities());
 
     ui_.Init((unsigned int)hero.AbilityCount());
     ui_.SetAbilities(hero.Abilities());
@@ -134,10 +133,9 @@ Character* PlayableMap::FindCharacterAt(sf::Vector2f worldPos)
         if (all[i]->Bounds().contains(worldPos)) return all[i];
     return 0;
 }
-
 void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
 {
-	// ─── Если в режиме выбора цели ───
+    // ─── Режим выбора цели ───
     if (targetingMode_ != TargetingMode::None)
     {
         Hero* heroPtr = localPlayer_.GetHero();
@@ -150,57 +148,53 @@ void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
         if (button == sf::Mouse::Left)
         {
             if (targetingMode_ == TargetingMode::UnitTarget)
-			{
-			    Character* hit = FindCharacterAt(worldPos);
-			    if (hit != 0 && hit->OwnerId() != localPlayer_.Id() && !hit->IsDead())
-			    {
-			        if (oh::Length(hit->Position() - heroPtr->Position()) <= pendingRange_)
-			        {
-			            heroPtr->TryCast(pendingAbilityIdx_, hit->Position(), hit);
-			            // кулдаун — внутри TryCast; ui_.SetAbilities в Update подтянет
-			        }
-			        targetingMode_ = TargetingMode::None;
-			        pendingAbilityIdx_ = -1;
-			    }
-			    else
-			    {
-			        targetingMode_ = TargetingMode::None;
-			        pendingAbilityIdx_ = -1;
-			    }
-			}
-            else if (targetingMode_ == TargetingMode::PointTarget) {
-					if (oh::Length(worldPos - heroPtr->Position()) <= pendingRange_) {
-					    if (heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0)) {
-					        const Ability& ab = heroPtr->Abilities()[pendingAbilityIdx_];
-					        if (ab.effectId == EffectId::FireLeap) {
-					            std::vector<Character*> all = AllCharacters();
-					            for (std::size_t i = 0; i < all.size(); ++i) {
-					                Character* c = all[i];
-					                if (c->OwnerId() == localPlayer_.Id()) continue;
-					                if (c->IsDead()) continue;
-					                if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius) {
-					                    c->TakeDamage(ab.damage);
-					                    c->ApplySlow(ab.slowPercent, ab.slowDuration);
-					                }
-					            }
-					        }
-					    }
-					}
-    targetingMode_ = TargetingMode::None;
-    pendingAbilityIdx_ = -1;
-}
+            {
+                Character* hit = FindCharacterAt(worldPos);
+                if (hit != 0 && hit->OwnerId() != localPlayer_.Id() && !hit->IsDead())
+                {
+                    if (oh::Length(hit->Position() - heroPtr->Position()) <= pendingRange_)
+                        heroPtr->TryCast(pendingAbilityIdx_, hit->Position(), hit);
+                }
+                targetingMode_ = TargetingMode::None;
+                pendingAbilityIdx_ = -1;
+            }
+            else if (targetingMode_ == TargetingMode::PointTarget)
+            {
+                if (oh::Length(worldPos - heroPtr->Position()) <= pendingRange_)
+                {
+                    if (heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0))
+                    {
+                        const Ability& ab = heroPtr->Abilities()[pendingAbilityIdx_];
+                        if (ab.effectId == EffectId::FireLeap)
+                        {
+                            std::vector<Character*> all = AllCharacters();
+                            for (std::size_t i = 0; i < all.size(); ++i)
+                            {
+                                Character* c = all[i];
+                                if (c->OwnerId() == localPlayer_.Id()) continue;
+                                if (c->IsDead()) continue;
+                                if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius)
+                                {
+                                    c->TakeDamage(ab.damage);
+                                    c->ApplySlow(ab.slowPercent, ab.slowDuration);
+                                }
+                            }
+                        }
+                    }
+                }
+                targetingMode_ = TargetingMode::None;
+                pendingAbilityIdx_ = -1;
+            }
         }
         else if (button == sf::Mouse::Right)
         {
-            // ПКМ — отмена
             targetingMode_ = TargetingMode::None;
             pendingAbilityIdx_ = -1;
         }
         return;
     }
 
-    // ─── Обычная логика (выбор юнита / движение / атака) ───
-    // ... твой существующий код ...
+    // ─── Обычная логика ───
     if (button == sf::Mouse::Left)
     {
         Character* hit = FindCharacterAt(worldPos);
@@ -344,64 +338,42 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
         }
     }
 
-    // ─── Обработка заявки на каст ───
+        // ─── Обработка заявки на каст ───
     int castIdx = ui_.ConsumeCastRequest();
-	if (castIdx >= 0)
-	{
-	    Hero* heroPtr = localPlayer_.GetHero();
-	    if (heroPtr != 0)
-	    {
-	        const std::vector<Ability>& abs = heroPtr->Abilities();
-	        if (castIdx < (int)abs.size())
-	        {
-	            const Ability& ab = abs[castIdx];
-	
-	            if (ab.target == AbilityTarget::Unit)
-	            {
-	                // Входим в режим выбора цели-юнита
-	                targetingMode_ = TargetingMode::UnitTarget;
-	                pendingAbilityIdx_ = castIdx;
-	                pendingRange_ = ab.range;
-	            }
-	            else if (ab.target == AbilityTarget::Point)
-	            {
-	                targetingMode_ = TargetingMode::PointTarget;
-	                pendingAbilityIdx_ = castIdx;
-	                pendingRange_ = ab.range;
+    if (castIdx >= 0)
+    {
+        Hero* heroPtr = localPlayer_.GetHero();
+        if (heroPtr != 0)
+        {
+            const std::vector<Ability>& abs = heroPtr->Abilities();
+            if (castIdx < (int)abs.size())
+            {
+                const Ability& ab = abs[castIdx];
 
-					if (heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0))
-					{
-					    const Ability& ab = heroPtr->Abilities()[pendingAbilityIdx_];
-					    if (ab.effectId == EffectId::FireLeap)
-					    {
-					        std::vector<Character*> all = AllCharacters();
-					        for (std::size_t i = 0; i < all.size(); ++i)
-					        {
-					            Character* c = all[i];
-					            if (c->OwnerId() == localPlayer_.Id()) continue;
-					            if (c->IsDead()) continue;
-					            if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius)
-					            {
-					                c->TakeDamage(ab.damage);
-					                c->ApplySlow(ab.slowPercent, ab.slowDuration);
-					            }
-					        }
-					    }
-					}
-	            }
-
-	            else
-	            {
-	                // Self / None — кастуем сразу
-	                Character* target = heroPtr->Target();
-	                if (target == 0 || target->IsDead())
-	                    target = FindNearestEnemy(heroPtr->Position(), ab.range);
-	                sf::Vector2f tpos = target ? target->Position() : heroPtr->Position();
-	                heroPtr->TryCast(castIdx, tpos, target);
-	            }
-	        }
-	    }
-	}
+                if (ab.target == AbilityTarget::Unit)
+                {
+                    targetingMode_ = TargetingMode::UnitTarget;
+                    pendingAbilityIdx_ = castIdx;
+                    pendingRange_ = ab.range;
+                }
+                else if (ab.target == AbilityTarget::Point)
+                {
+                    targetingMode_ = TargetingMode::PointTarget;
+                    pendingAbilityIdx_ = castIdx;
+                    pendingRange_ = ab.range;
+                }
+                else
+                {
+                    // Self / None — кастуем сразу
+                    Character* target = heroPtr->Target();
+                    if (target == 0 || target->IsDead())
+                        target = FindNearestEnemy(heroPtr->Position(), ab.range);
+                    sf::Vector2f tpos = target ? target->Position() : heroPtr->Position();
+                    heroPtr->TryCast(castIdx, tpos, target);
+                }
+            }
+        }
+    }
 
     // Персонажи: тикают кулдауны, двигаются, стреляют
     std::vector<Character*> all = AllCharacters();

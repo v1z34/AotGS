@@ -10,6 +10,18 @@ public:
     void TakeDamage(int amount) { hp_ -= amount; if (hp_ < 0) hp_ = 0; }
     void Heal(int amount)       { hp_ += amount; if (hp_ > maxHp_) hp_ = maxHp_; }
 
+    void SetMax(int newMax)
+    {
+        if (newMax < 1) newMax = 1;
+        int missing = maxHp_ - hp_;
+        maxHp_ = newMax;
+        hp_ = maxHp_ - missing;
+        if (hp_ > maxHp_) hp_ = maxHp_;
+        if (hp_ < 1) hp_ = 1;
+    }
+
+    void FullHeal() { hp_ = maxHp_; }
+
     bool IsDead()  const { return hp_ <= 0; }
     int  Current() const { return hp_; }
     int  Max()     const { return maxHp_; }
@@ -31,7 +43,20 @@ public:
         mp_ -= amount;
         return true;
     }
+
     void Add(int amount) { mp_ += amount; if (mp_ > maxMp_) mp_ = maxMp_; }
+
+    void SetMax(int newMax)
+    {
+        if (newMax < 0) newMax = 0;
+        int missing = maxMp_ - mp_;
+        maxMp_ = newMax;
+        mp_ = maxMp_ - missing;
+        if (mp_ > maxMp_) mp_ = maxMp_;
+        if (mp_ < 0) mp_ = 0;
+    }
+
+    void FullRestore() { mp_ = maxMp_; }
 
     int Current() const { return mp_; }
     int Max()     const { return maxMp_; }
@@ -45,18 +70,20 @@ private:
 class Regeneration
 {
 public:
-    explicit Regeneration(float manaPerSec = 5.f)
-        : rate_(manaPerSec), acc_(0.f) {}
+    Regeneration() : rate_(0.f), acc_(0.f) {}
+    explicit Regeneration(float ratePerSec) : rate_(ratePerSec), acc_(0.f) {}
 
-    void Update(float dt, Mana& mana)
+    void SetRate(float r) { rate_ = r; }
+    float Rate() const    { return rate_; }
+
+    // Возвращает целое число единиц, накопленных за этот кадр.
+    int Update(float dt)
     {
+        if (rate_ <= 0.f) return 0;
         acc_ += dt * rate_;
-        int amount = static_cast<int>(acc_);
-        if (amount > 0)
-        {
-            mana.Add(amount);
-            acc_ -= (float)amount;
-        }
+        int amount = (int)acc_;
+        if (amount > 0) acc_ -= (float)amount;
+        return amount;
     }
 
 private:
@@ -193,40 +220,40 @@ private:
 class Attack
 {
 public:
-    Attack(float range, int damage, float cooldown, bool ranged)
-        : range_(range),
-          damage_(damage),
-          cooldown_(cooldown),
-          timer_(0.f),
-          ranged_(ranged) {}
+    Attack(float range, int dmgMin, int dmgMax, float attackSpeed, bool ranged)
+        : range_(range), dmgMin_(dmgMin), dmgMax_(dmgMax),
+          attackSpeed_(attackSpeed), timer_(0.f), ranged_(ranged) {}
 
     void Update(float dt) { if (timer_ > 0.f) timer_ -= dt; }
+    bool Ready() const { return timer_ <= 0.f; }
+    float Range() const { return range_; }
+    bool IsRanged() const { return ranged_; }
+    void StartCooldown() { timer_ = (attackSpeed_ > 0.01f) ? (1.f / attackSpeed_) : 1.f; }
 
-    bool  Ready()         const { return timer_ <= 0.f; }
-    float Range()         const { return range_; }
-    int   Damage()        const { return damage_; }
-    bool  IsRanged()      const { return ranged_; }
-    void  StartCooldown()       { timer_ = cooldown_; }
+    int RollDamage() const
+    {
+        if (dmgMin_ >= dmgMax_) return dmgMin_;
+        return dmgMin_ + (rand() % (dmgMax_ - dmgMin_ + 1));
+    }
+
+    void SetDamage(int minD, int maxD) { dmgMin_ = minD; dmgMax_ = maxD; }
+    void SetAttackSpeed(float v) { attackSpeed_ = v; }
 
 private:
     float range_;
-    int   damage_;
-    float cooldown_;
+    int dmgMin_, dmgMax_;
+    float attackSpeed_;
     float timer_;
-    bool  ranged_;
+    bool ranged_;
 };
 
-// ─────────── StatusEffects ───────────
+// ─────────── StatusEffect ───────────
 class StatusEffects
 {
 public:
     StatusEffects() : stunLeft_(0.f), slowPercent_(0.f), slowLeft_(0.f) {}
 
-    void AddStun(float duration)
-    {
-        if (duration > stunLeft_) stunLeft_ = duration;
-    }
-
+    void AddStun(float d) { if (d > stunLeft_) stunLeft_ = d; }
     void AddSlow(float percent, float duration)
     {
         if (percent > slowPercent_) slowPercent_ = percent;
@@ -235,29 +262,18 @@ public:
 
     void Update(float dt)
     {
-        if (stunLeft_ > 0.f)
-        {
-            stunLeft_ -= dt;
-            if (stunLeft_ < 0.f) stunLeft_ = 0.f;
-        }
+        if (stunLeft_ > 0.f) { stunLeft_ -= dt; if (stunLeft_ < 0.f) stunLeft_ = 0.f; }
         if (slowLeft_ > 0.f)
         {
             slowLeft_ -= dt;
-            if (slowLeft_ < 0.f)
-            {
-                slowLeft_ = 0.f;
-                slowPercent_ = 0.f;
-            }
+            if (slowLeft_ < 0.f) { slowLeft_ = 0.f; slowPercent_ = 0.f; }
         }
     }
 
-    bool  HasStun()    const { return stunLeft_ > 0.f; }
-    float StunLeft()   const { return stunLeft_; }
-    bool  HasSlow()    const { return slowLeft_ > 0.f; }
+    bool HasStun() const { return stunLeft_ > 0.f; }
+    bool HasSlow() const { return slowLeft_ > 0.f; }
     float SlowPercent() const { return slowPercent_; }
 
 private:
-    float stunLeft_;
-    float slowPercent_;
-    float slowLeft_;
+    float stunLeft_, slowPercent_, slowLeft_;
 };

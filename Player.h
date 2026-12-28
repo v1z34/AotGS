@@ -13,7 +13,6 @@ public:
         return *hero_;
     }
 
-    // старый вариант можно оставить или удалить
     Hero& CreateHero(sf::Vector2f pos, sf::Color color) {
         if (!hero_) hero_.reset(new Hero(HeroBlueprint(), pos, id_));
         return *hero_;
