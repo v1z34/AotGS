@@ -12,6 +12,15 @@ namespace oh
 	const unsigned int SCREEN_WIDTH  = 1024;
 	const unsigned int SCREEN_HEIGHT = 768;
 
+	    // ─── Характеристики ───
+    const float HP_PER_STR           = 14.f;
+    const float HP_REGEN_PER_STR     = 0.1f;
+    const float MP_PER_INT           = 14.f;
+    const float MP_REGEN_PER_INT     = 0.05f;
+    const float ARMOR_PER_AGI        = 0.14f;
+    const float ATTACK_SPEED_PER_AGI = 0.02f;
+    const float DAMAGE_PER_PRIMARY   = 0.85f;
+
     inline float Length(sf::Vector2f v)
     {
         return std::sqrt(v.x * v.x + v.y * v.y);

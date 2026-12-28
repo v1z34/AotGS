@@ -32,6 +32,8 @@
     <ClInclude Include="Characters.h" />
     <ClInclude Include="Components.h" />
     <ClInclude Include="GameUI.h" />
+    <ClInclude Include="HeroBlueprint.h" />
+    <ClInclude Include="HeroFactory.h" />
     <ClInclude Include="OverHead.h" />
     <ClInclude Include="PlayableMap.h" />
     <ClInclude Include="Player.h" />

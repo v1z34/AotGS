@@ -220,11 +220,17 @@ private:
 class StatusEffects
 {
 public:
-    StatusEffects() : stunLeft_(0.f) {}
+    StatusEffects() : stunLeft_(0.f), slowPercent_(0.f), slowLeft_(0.f) {}
 
     void AddStun(float duration)
     {
         if (duration > stunLeft_) stunLeft_ = duration;
+    }
+
+    void AddSlow(float percent, float duration)
+    {
+        if (percent > slowPercent_) slowPercent_ = percent;
+        if (duration > slowLeft_) slowLeft_ = duration;
     }
 
     void Update(float dt)
@@ -234,11 +240,24 @@ public:
             stunLeft_ -= dt;
             if (stunLeft_ < 0.f) stunLeft_ = 0.f;
         }
+        if (slowLeft_ > 0.f)
+        {
+            slowLeft_ -= dt;
+            if (slowLeft_ < 0.f)
+            {
+                slowLeft_ = 0.f;
+                slowPercent_ = 0.f;
+            }
+        }
     }
 
-    bool  HasStun()   const { return stunLeft_ > 0.f; }
-    float StunLeft()  const { return stunLeft_; }
+    bool  HasStun()    const { return stunLeft_ > 0.f; }
+    float StunLeft()   const { return stunLeft_; }
+    bool  HasSlow()    const { return slowLeft_ > 0.f; }
+    float SlowPercent() const { return slowPercent_; }
 
 private:
     float stunLeft_;
+    float slowPercent_;
+    float slowLeft_;
 };

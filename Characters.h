@@ -7,6 +7,7 @@
 
 class TileMap;
 
+
 // ─────────── Тонкий интерфейс ───────────
 class Character
 {

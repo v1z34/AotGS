@@ -65,5 +65,11 @@
     <ClInclude Include="AbilityFactory.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="HeroBlueprint.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="HeroFactory.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
