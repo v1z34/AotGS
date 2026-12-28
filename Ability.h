@@ -1,6 +1,6 @@
 #pragma once
+#pragma execution_character_set("utf-8")
 #include "OverHead.h"
-
 enum class AbilityType
 {
     Passive,        // постоянная (всегда работает)
