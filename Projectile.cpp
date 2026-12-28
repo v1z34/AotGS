@@ -1,5 +1,4 @@
-﻿#pragma execution_character_set("utf-8")
-#include "Projectile.h"
+﻿#include "Projectile.h"
 #include "Characters.h"
 
 Projectile::Projectile(sf::Vector2f origin, Character* target, int damage,

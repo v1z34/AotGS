@@ -1,9 +1,9 @@
 #pragma once
-#pragma execution_character_set("utf-8")
 #include "Components.h"
 #include "Projectile.h"
 #include "Ability.h"
 #include <vector>
+
 
 class TileMap;
 

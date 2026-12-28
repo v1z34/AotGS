@@ -1,6 +1,5 @@
 #pragma once
 #include "OverHead.h"
-#pragma execution_character_set("utf-8")
 
 class TileMap
 {
