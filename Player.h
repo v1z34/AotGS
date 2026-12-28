@@ -17,6 +17,13 @@ public:
         return *hero_;
     }
 
+	Hero& CreateHero(const HeroBlueprint& bp, sf::Vector2f pos)
+    {
+        if (!hero_)
+            hero_.reset(new Hero(bp, pos, id_));
+        return *hero_;
+    }
+
     Unit& CreateUnit(sf::Vector2f pos, sf::Color color, int level = 1)
     {
         units_.push_back(std::unique_ptr<Unit>(new Unit(pos, color, id_, level)));

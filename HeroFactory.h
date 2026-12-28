@@ -15,7 +15,7 @@ public:
         bp.baseStr = 17;  bp.baseAgi = 19;  bp.baseInt = 16;
         bp.gainStr = 2.0f; bp.gainAgi = 2.5f; bp.gainInt = 1.5f;
 
-        bp.baseHp = 218;   // 218 + 17*14 = 456 HP на 1 уровне
+        bp.baseHp = 218;   // 218 + 17*14 = 456 HP
         bp.baseMp = 0;     // 0 + 16*14 = 224 MP
         bp.baseHpRegen = 0.5f;
         bp.baseMpRegen = 0.5f;
@@ -23,8 +23,8 @@ public:
         bp.baseAttackSpeed = 1.0f;
         bp.moveSpeed = 200.f;
         bp.attackRange = 100.f;
-        bp.damageMin = 25; // + 19*0.85 ≈ 16 → 41
-        bp.damageMax = 35; // + 16 → 51
+        bp.damageMin = 25;
+        bp.damageMax = 35;
         bp.attackRanged = false;
 
         bp.abilities.push_back(AbilityFactory::MakeFireLeap());

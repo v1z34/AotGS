@@ -1,5 +1,6 @@
 ﻿#include "PlayableMap.h"
 #include "AbilityFactory.h"
+#include "HeroFactory.h"
 
 PlayableMap::PlayableMap()
     : map_(128, 128),
@@ -65,9 +66,8 @@ PlayableMap::PlayableMap()
             for (int cx = 0; cx < 2; ++cx)
                 map_.SetWalkable(colX[c] + cx, colY[c] + cy, false);
 
-    Hero& hero = localPlayer_.CreateHero(
-        map_.TileToWorldCenter(sf::Vector2i(18, 62)),
-        sf::Color(60, 130, 230));
+	HeroBlueprint bp = HeroFactory::MakePyzhunets();
+    Hero& hero = localPlayer_.CreateHero(bp, map_.TileToWorldCenter(sf::Vector2i(18, 62)));
 
     localPlayer_.CreateUnit(
         map_.TileToWorldCenter(sf::Vector2i(18, 58)),
@@ -101,6 +101,7 @@ PlayableMap::PlayableMap()
               it3.iconLetter = 'W'; it3.iconColor = sf::Color(160,170,180); it3.stack = 1; items.push_back(it3);
     while (items.size() < 9) items.push_back(Item());
     ui_.SetItems(items);
+
 }
 
 sf::Vector2f PlayableMap::HeroPosition() const
@@ -355,7 +356,28 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
 	                targetingMode_ = TargetingMode::PointTarget;
 	                pendingAbilityIdx_ = castIdx;
 	                pendingRange_ = ab.range;
+
+					if (heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0))
+					{
+					    const Ability& ab = heroPtr->Abilities()[pendingAbilityIdx_];
+					    if (ab.effectId == EffectId::FireLeap)
+					    {
+					        std::vector<Character*> all = AllCharacters();
+					        for (std::size_t i = 0; i < all.size(); ++i)
+					        {
+					            Character* c = all[i];
+					            if (c->OwnerId() == localPlayer_.Id()) continue;
+					            if (c->IsDead()) continue;
+					            if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius)
+					            {
+					                c->TakeDamage(ab.damage);
+					                c->ApplySlow(ab.slowPercent, ab.slowDuration);
+					            }
+					        }
+					    }
+					}
 	            }
+
 	            else
 	            {
 	                // Self / None — кастуем сразу
