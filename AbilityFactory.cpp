@@ -44,6 +44,7 @@ Ability AbilityFactory::MakeCritStrike()
     a.type        = AbilityType::PassiveChance;
     a.passiveChance = 0.25f;
 	a.owner = AbilityOwner::Hero;
+	a.hotkeyLabel = L"C";
     return a;
 }
 

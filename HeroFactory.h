@@ -27,9 +27,10 @@ public:
         bp.damageMax = 35;
         bp.attackRanged = false;
 
-        bp.abilities.push_back(AbilityFactory::MakeFireLeap());
-        bp.abilities.push_back(AbilityFactory::MakeEndurance());
-        bp.abilities.push_back(AbilityFactory::MakeCritStrike());
+        bp.abilities.push_back(AbilityFactory::MakeStunShot());   // idx 0, Q
+		bp.abilities.push_back(AbilityFactory::MakeFireLeap());   // idx 1, W
+		bp.abilities.push_back(AbilityFactory::MakeEndurance());  // idx 2, E
+		bp.abilities.push_back(AbilityFactory::MakeCritStrike()); // idx 3, R
         return bp;
     }
 };

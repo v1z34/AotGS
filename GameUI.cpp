@@ -156,25 +156,31 @@ bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
 
 bool GameUI::TryHotkey(sf::Keyboard::Key key)
 {
-    int idx = -1;
+    sf::Uint32 ch = 0;
     switch (key)
     {
-        case sf::Keyboard::Q: idx = 0; break;
-        case sf::Keyboard::W: idx = 1; break;
-        case sf::Keyboard::E: idx = 2; break;
-        case sf::Keyboard::R: idx = 3; break;
-        case sf::Keyboard::T: idx = 4; break;
-        case sf::Keyboard::Y: idx = 5; break;
-        case sf::Keyboard::U: idx = 6; break;
+        case sf::Keyboard::Q: ch = 'Q'; break;
+        case sf::Keyboard::W: ch = 'W'; break;
+        case sf::Keyboard::E: ch = 'E'; break;
+        case sf::Keyboard::R: ch = 'R'; break;
+        case sf::Keyboard::T: ch = 'T'; break;
+        case sf::Keyboard::Y: ch = 'Y'; break;
+        case sf::Keyboard::U: ch = 'U'; break;
+        case sf::Keyboard::C: ch = 'C'; break;   // для CritStrike, если подпишешь
         default: return false;
     }
-    if (idx < 0 || idx >= (int)abilities_.size()) return false;
 
-    Ability& ab = abilities_[idx];
-    if (!ab.IsClickable() || !ab.IsReady()) return true;
+    for (std::size_t i = 0; i < abilities_.size(); ++i)
+    {
+        const Ability& ab = abilities_[i];
+        if (ab.hotkeyLabel.isEmpty()) continue;
+        if (ab.hotkeyLabel[0] != ch) continue;
 
-    pendingCast_ = idx;
-    return true;
+        if (!ab.IsClickable() || !ab.IsReady()) return true;
+        pendingCast_ = (int)i;
+        return true;
+    }
+    return false;
 }
 
 int GameUI::ConsumeCastRequest()

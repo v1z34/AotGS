@@ -177,7 +177,10 @@ public:
         }
     }
 
-    void Render(sf::RenderTarget& target) override { /* как было */ }
+    void Render(sf::RenderTarget& target) override
+	{
+	    renderer_.Render(target, physics_.Position());
+	}
 };
 
 class Unit : public Character
@@ -268,7 +271,10 @@ public:
         }
     }
 
-    void Render(sf::RenderTarget& target) override { /* как было */ }
+    void Render(sf::RenderTarget& target) override
+	{
+	    renderer_.Render(target, physics_.Position());
+	}
 };
 
 inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit)
