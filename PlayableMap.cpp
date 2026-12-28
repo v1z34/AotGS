@@ -67,7 +67,7 @@ PlayableMap::PlayableMap()
                 map_.SetWalkable(colX[c] + cx, colY[c] + cy, false);
 
 	HeroBlueprint bp = HeroFactory::MakePyzhunets();
-    Hero& hero = localPlayer_.CreateHero(bp, map_.TileToWorldCenter(sf::Vector2i(18, 62)));
+	Hero& hero = localPlayer_.CreateHero(bp, map_.TileToWorldCenter(sf::Vector2i(18, 62)));
 
     localPlayer_.CreateUnit(
         map_.TileToWorldCenter(sf::Vector2i(18, 58)),
@@ -168,15 +168,27 @@ void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
 			        pendingAbilityIdx_ = -1;
 			    }
 			}
-            else if (targetingMode_ == TargetingMode::PointTarget)
-			{
-			    if (oh::Length(worldPos - heroPtr->Position()) <= pendingRange_)
-			    {
-			        heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0);
-			    }
-			    targetingMode_ = TargetingMode::None;
-			    pendingAbilityIdx_ = -1;
-			}
+            else if (targetingMode_ == TargetingMode::PointTarget) {
+					if (oh::Length(worldPos - heroPtr->Position()) <= pendingRange_) {
+					    if (heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0)) {
+					        const Ability& ab = heroPtr->Abilities()[pendingAbilityIdx_];
+					        if (ab.effectId == EffectId::FireLeap) {
+					            std::vector<Character*> all = AllCharacters();
+					            for (std::size_t i = 0; i < all.size(); ++i) {
+					                Character* c = all[i];
+					                if (c->OwnerId() == localPlayer_.Id()) continue;
+					                if (c->IsDead()) continue;
+					                if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius) {
+					                    c->TakeDamage(ab.damage);
+					                    c->ApplySlow(ab.slowPercent, ab.slowDuration);
+					                }
+					            }
+					        }
+					    }
+					}
+    targetingMode_ = TargetingMode::None;
+    pendingAbilityIdx_ = -1;
+}
         }
         else if (button == sf::Mouse::Right)
         {
