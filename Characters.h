@@ -348,9 +348,10 @@ inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* tar
     switch (ab.effectId)
     {
         case EffectId::StunShot:
-            if (targetUnit == 0 || targetUnit->IsDead()) return false;
-            if (targetUnit->OwnerId() == ownerId_)       return false;
-            break;
+			if (targetUnit == 0 || targetUnit->IsDead()) return false;
+			if (targetUnit->OwnerId() == ownerId_)       return false;
+			if (oh::Length(targetUnit->Position() - physics_.Position()) > ab.range) return false;
+		break;
         default:
             return false;
     }

@@ -4,6 +4,13 @@
 #include "Projectile.h"
 #include "GameUI.h"
 
+enum class TargetingMode
+{
+    None,        // обычный режим
+    UnitTarget,  // ждём клик по врагу
+    PointTarget  // ждём клик по земле
+};
+
 class PlayableMap
 {
 public:
@@ -34,4 +41,9 @@ private:
     sf::Texture minimapTex_;
 	GameUI ui_;
     bool minimapBuilt_;
+
+	TargetingMode targetingMode_;
+	int           pendingAbilityIdx_;
+	float         pendingRange_;     // для отрисовки радиуса
+
 };

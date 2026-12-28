@@ -6,7 +6,10 @@ PlayableMap::PlayableMap()
       localPlayer_(0),
       enemyPlayer_(1),
       selected_(0),
-      minimapBuilt_(false)
+      minimapBuilt_(false),
+	  targetingMode_(TargetingMode::None),
+	  pendingAbilityIdx_(-1),
+	  pendingRange_(0.f)
 {
     for (int y = 1; y < 127; ++y)
     {
@@ -133,6 +136,58 @@ Character* PlayableMap::FindCharacterAt(sf::Vector2f worldPos)
 
 void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
 {
+	// ─── Если в режиме выбора цели ───
+    if (targetingMode_ != TargetingMode::None)
+    {
+        Hero* heroPtr = localPlayer_.GetHero();
+        if (heroPtr == 0)
+        {
+            targetingMode_ = TargetingMode::None;
+            return;
+        }
+
+        if (button == sf::Mouse::Left)
+        {
+            if (targetingMode_ == TargetingMode::UnitTarget)
+			{
+			    Character* hit = FindCharacterAt(worldPos);
+			    if (hit != 0 && hit->OwnerId() != localPlayer_.Id() && !hit->IsDead())
+			    {
+			        if (oh::Length(hit->Position() - heroPtr->Position()) <= pendingRange_)
+			        {
+			            heroPtr->TryCast(pendingAbilityIdx_, hit->Position(), hit);
+			            // кулдаун — внутри TryCast; ui_.SetAbilities в Update подтянет
+			        }
+			        targetingMode_ = TargetingMode::None;
+			        pendingAbilityIdx_ = -1;
+			    }
+			    else
+			    {
+			        targetingMode_ = TargetingMode::None;
+			        pendingAbilityIdx_ = -1;
+			    }
+			}
+            else if (targetingMode_ == TargetingMode::PointTarget)
+			{
+			    if (oh::Length(worldPos - heroPtr->Position()) <= pendingRange_)
+			    {
+			        heroPtr->TryCast(pendingAbilityIdx_, worldPos, 0);
+			    }
+			    targetingMode_ = TargetingMode::None;
+			    pendingAbilityIdx_ = -1;
+			}
+        }
+        else if (button == sf::Mouse::Right)
+        {
+            // ПКМ — отмена
+            targetingMode_ = TargetingMode::None;
+            pendingAbilityIdx_ = -1;
+        }
+        return;
+    }
+
+    // ─── Обычная логика (выбор юнита / движение / атака) ───
+    // ... твой существующий код ...
     if (button == sf::Mouse::Left)
     {
         Character* hit = FindCharacterAt(worldPos);
@@ -278,25 +333,41 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
 
     // ─── Обработка заявки на каст ───
     int castIdx = ui_.ConsumeCastRequest();
-    if (castIdx >= 0)
-    {
-        Hero* heroPtr = localPlayer_.GetHero();
-        if (heroPtr != 0)
-        {
-            const std::vector<Ability>& abs = heroPtr->Abilities();
-            if (castIdx < (int)abs.size())
-            {
-                const Ability& ab = abs[castIdx];
-
-                Character* target = heroPtr->Target();
-                if (target == 0 || target->IsDead())
-                    target = FindNearestEnemy(heroPtr->Position(), ab.range);
-
-                sf::Vector2f tpos = target ? target->Position() : heroPtr->Position();
-                heroPtr->TryCast(castIdx, tpos, target);   // кулдаун — внутри
-            }
-        }
-    }
+	if (castIdx >= 0)
+	{
+	    Hero* heroPtr = localPlayer_.GetHero();
+	    if (heroPtr != 0)
+	    {
+	        const std::vector<Ability>& abs = heroPtr->Abilities();
+	        if (castIdx < (int)abs.size())
+	        {
+	            const Ability& ab = abs[castIdx];
+	
+	            if (ab.target == AbilityTarget::Unit)
+	            {
+	                // Входим в режим выбора цели-юнита
+	                targetingMode_ = TargetingMode::UnitTarget;
+	                pendingAbilityIdx_ = castIdx;
+	                pendingRange_ = ab.range;
+	            }
+	            else if (ab.target == AbilityTarget::Point)
+	            {
+	                targetingMode_ = TargetingMode::PointTarget;
+	                pendingAbilityIdx_ = castIdx;
+	                pendingRange_ = ab.range;
+	            }
+	            else
+	            {
+	                // Self / None — кастуем сразу
+	                Character* target = heroPtr->Target();
+	                if (target == 0 || target->IsDead())
+	                    target = FindNearestEnemy(heroPtr->Position(), ab.range);
+	                sf::Vector2f tpos = target ? target->Position() : heroPtr->Position();
+	                heroPtr->TryCast(castIdx, tpos, target);
+	            }
+	        }
+	    }
+	}
 
     // Персонажи: тикают кулдауны, двигаются, стреляют
     std::vector<Character*> all = AllCharacters();
@@ -411,8 +482,38 @@ void PlayableMap::Render(sf::RenderWindow& window)
     std::vector<Character*> all = AllCharacters();
     for (std::size_t i = 0; i < all.size(); ++i) all[i]->Render(window);
 
-    for (std::size_t i = 0; i < projectiles_.size(); ++i)
+        for (std::size_t i = 0; i < projectiles_.size(); ++i)
         projectiles_[i].Render(window);
+
+    // ─── Индикатор targeting mode — рисуем В МИРЕ, до переключения на screen-view ───
+    if (targetingMode_ != TargetingMode::None)
+    {
+        Hero* heroPtr = localPlayer_.GetHero();
+        if (heroPtr != 0)
+        {
+            sf::Vector2f heroPos = heroPtr->Position();
+
+            // Круг радиуса действия способности
+            sf::CircleShape rangeCircle(pendingRange_);
+            rangeCircle.setOrigin(pendingRange_, pendingRange_);
+            rangeCircle.setPosition(heroPos);
+            rangeCircle.setFillColor(sf::Color::Transparent);
+            rangeCircle.setOutlineColor(sf::Color(255, 255, 100, 120));
+            rangeCircle.setOutlineThickness(2.f);
+            window.draw(rangeCircle);
+
+            // Линия к курсору (в мировых координатах)
+            sf::Vector2i mp = sf::Mouse::getPosition(window);
+            sf::Vector2f mouseWorld = window.mapPixelToCoords(mp, window.getView());
+
+            sf::Vertex line[2];
+            line[0].position = heroPos;
+            line[0].color = sf::Color(255, 255, 100, 200);
+            line[1].position = mouseWorld;
+            line[1].color = sf::Color(255, 255, 100, 200);
+            window.draw(line, 2, sf::Lines);
+        }
+    }
 
     sf::View worldView = window.getView();
     sf::Vector2u ws = window.getSize();
