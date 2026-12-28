@@ -1,11 +1,11 @@
-#include "AbilityFactory.h"
+п»ї#include "AbilityFactory.h"
 
 Ability AbilityFactory::MakeStunShot()
 {
     Ability a;
-    a.name        = "Оглушающий выстрел";
-    a.description = "Выпускает снаряд в указанного врага.\n"
-                    "Наносит 40 урона и оглушает на 2 секунды.";
+    a.name        = "РћРіР»СѓС€Р°СЋС‰РёР№ РІС‹СЃС‚СЂРµР»";
+    a.description = "Р’С‹РїСѓСЃРєР°РµС‚ СЃРЅР°СЂСЏРґ РІ СѓРєР°Р·Р°РЅРЅРѕРіРѕ РІСЂР°РіР°.\n"
+                    "РќР°РЅРѕСЃРёС‚ 40 СѓСЂРѕРЅР° Рё РѕРіР»СѓС€Р°РµС‚ РЅР° 2 СЃРµРєСѓРЅРґС‹.";
     a.iconLetter  = 'S';
     a.iconColor   = sf::Color(255, 220, 60);
     a.hotkeyLabel = "Q";
@@ -23,8 +23,8 @@ Ability AbilityFactory::MakeStunShot()
 Ability AbilityFactory::MakeEndurance()
 {
     Ability a;
-    a.name        = "Выносливость";
-    a.description = "Пассивная: +10% к максимальному здоровью.";
+    a.name        = "Р’С‹РЅРѕСЃР»РёРІРѕСЃС‚СЊ";
+    a.description = "РџР°СЃСЃРёРІРЅР°СЏ: +10% Рє РјР°РєСЃРёРјР°Р»СЊРЅРѕРјСѓ Р·РґРѕСЂРѕРІСЊСЋ.";
     a.iconLetter  = 'E';
     a.iconColor   = sf::Color(80, 160, 80);
     a.type        = AbilityType::Passive;
@@ -34,8 +34,8 @@ Ability AbilityFactory::MakeEndurance()
 Ability AbilityFactory::MakeCritStrike()
 {
     Ability a;
-    a.name        = "Критический удар";
-    a.description = "Пассивная: с шансом 25% обычная атака\nнаносит двойной урон.";
+    a.name        = "РљСЂРёС‚РёС‡РµСЃРєРёР№ СѓРґР°СЂ";
+    a.description = "РџР°СЃСЃРёРІРЅР°СЏ: СЃ С€Р°РЅСЃРѕРј 25% РѕР±С‹С‡РЅР°СЏ Р°С‚Р°РєР°\nРЅР°РЅРѕСЃРёС‚ РґРІРѕР№РЅРѕР№ СѓСЂРѕРЅ.";
     a.iconLetter  = 'C';
     a.iconColor   = sf::Color(200, 50, 50);
     a.type        = AbilityType::PassiveChance;

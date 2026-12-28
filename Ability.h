@@ -1,22 +1,22 @@
-#pragma once
+п»ї#pragma once
 #include "OverHead.h"
 
 enum class AbilityType
 {
-    Passive,        // постоянная (всегда работает)
-    PassiveChance,  // пассивная с шансом срабатывания
-    Active,         // активная (нажал — сработала)
-    Toggle,         // переключаемая (нажал — вкл/выкл)
-    Channeled       // поддерживаемая (удерживаешь — работает)
+    Passive,        // РїРѕСЃС‚РѕСЏРЅРЅР°СЏ (РІСЃРµРіРґР° СЂР°Р±РѕС‚Р°РµС‚)
+    PassiveChance,  // РїР°СЃСЃРёРІРЅР°СЏ СЃ С€Р°РЅСЃРѕРј СЃСЂР°Р±Р°С‚С‹РІР°РЅРёСЏ
+    Active,         // Р°РєС‚РёРІРЅР°СЏ (РЅР°Р¶Р°Р» вЂ” СЃСЂР°Р±РѕС‚Р°Р»Р°)
+    Toggle,         // РїРµСЂРµРєР»СЋС‡Р°РµРјР°СЏ (РЅР°Р¶Р°Р» вЂ” РІРєР»/РІС‹РєР»)
+    Channeled       // РїРѕРґРґРµСЂР¶РёРІР°РµРјР°СЏ (СѓРґРµСЂР¶РёРІР°РµС€СЊ вЂ” СЂР°Р±РѕС‚Р°РµС‚)
 };
 
 enum class AbilityTarget
 {
-    None,   // без цели (мгновенная)
-    Self,   // на себя
-    Unit,   // цель-юнит
-    Point,  // цель-точка
-    Area    // по области (точка + радиус)
+    None,   // Р±РµР· С†РµР»Рё (РјРіРЅРѕРІРµРЅРЅР°СЏ)
+    Self,   // РЅР° СЃРµР±СЏ
+    Unit,   // С†РµР»СЊ-СЋРЅРёС‚
+    Point,  // С†РµР»СЊ-С‚РѕС‡РєР°
+    Area    // РїРѕ РѕР±Р»Р°СЃС‚Рё (С‚РѕС‡РєР° + СЂР°РґРёСѓСЃ)
 };
 
 enum class EffectId
@@ -46,7 +46,7 @@ public:
         , stunDuration(0.f)
     {}
 
-    // Данные
+    // Р”Р°РЅРЅС‹Рµ
     std::string name;
     std::string description;
     char        iconLetter;
@@ -89,11 +89,11 @@ public:
     {
         switch (t)
         {
-            case AbilityType::Passive:       return "Пассивная";
-            case AbilityType::PassiveChance: return "Пассивная (шанс)";
-            case AbilityType::Active:        return "Активная";
-            case AbilityType::Toggle:        return "Переключаемая";
-            case AbilityType::Channeled:     return "Поддерживаемая";
+            case AbilityType::Passive:       return "РџР°СЃСЃРёРІРЅР°СЏ";
+            case AbilityType::PassiveChance: return "РџР°СЃСЃРёРІРЅР°СЏ (С€Р°РЅСЃ)";
+            case AbilityType::Active:        return "РђРєС‚РёРІРЅР°СЏ";
+            case AbilityType::Toggle:        return "РџРµСЂРµРєР»СЋС‡Р°РµРјР°СЏ";
+            case AbilityType::Channeled:     return "РџРѕРґРґРµСЂР¶РёРІР°РµРјР°СЏ";
         }
         return "?";
     }
@@ -102,11 +102,11 @@ public:
     {
         switch (t)
         {
-            case AbilityTarget::None:  return "Без цели";
-            case AbilityTarget::Self:  return "На себя";
-            case AbilityTarget::Unit:  return "Цель-юнит";
-            case AbilityTarget::Point: return "Цель-точка";
-            case AbilityTarget::Area:  return "По области";
+            case AbilityTarget::None:  return "Р‘РµР· С†РµР»Рё";
+            case AbilityTarget::Self:  return "РќР° СЃРµР±СЏ";
+            case AbilityTarget::Unit:  return "Р¦РµР»СЊ-СЋРЅРёС‚";
+            case AbilityTarget::Point: return "Р¦РµР»СЊ-С‚РѕС‡РєР°";
+            case AbilityTarget::Area:  return "РџРѕ РѕР±Р»Р°СЃС‚Рё";
         }
         return "?";
     }

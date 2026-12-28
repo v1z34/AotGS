@@ -1,4 +1,4 @@
-#include "GameUI.h"
+п»ї#include "GameUI.h"
 #include <iostream>
 
 GameUI::GameUI()
@@ -13,7 +13,7 @@ GameUI::GameUI()
     if (uiFont_.loadFromFile("Resources/Fonts/arialmt.ttf"))
         hasFont_ = true;
     else
-        std::cout << "GameUI: не удалось загрузить шрифт arialmt.ttf\n";
+        std::cout << "GameUI: РЅРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ С€СЂРёС„С‚ arialmt.ttf\n";
 }
 
 void GameUI::Init(unsigned int abilityCount)
@@ -29,7 +29,7 @@ void GameUI::Init(unsigned int abilityCount)
 
 void GameUI::SetAbilities(const std::vector<Ability>& list)
 {
-    // Идемпотентно: переписываем слоты, не реаллоцируя
+    // РРґРµРјРїРѕС‚РµРЅС‚РЅРѕ: РїРµСЂРµРїРёСЃС‹РІР°РµРј СЃР»РѕС‚С‹, РЅРµ СЂРµР°Р»Р»РѕС†РёСЂСѓСЏ
     if (abilities_.size() < abilityCount_)
         abilities_.resize(abilityCount_);
 
@@ -113,7 +113,7 @@ int GameUI::ItemAt(sf::Vector2f p) const
 
 void GameUI::Update(float dt, sf::RenderWindow& window)
 {
-    (void)dt;   // dt не используется: кулдауны тикает Hero
+    (void)dt;   // dt РЅРµ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ: РєСѓР»РґР°СѓРЅС‹ С‚РёРєР°РµС‚ Hero
 
     Layout(window);
 
@@ -133,7 +133,7 @@ bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
     if (ai >= 0)
     {
         Ability& ab = abilities_[ai];
-        // Только заявка. Валидация (мана, кд, цель) и запуск кд — в Hero::TryCast.
+        // РўРѕР»СЊРєРѕ Р·Р°СЏРІРєР°. Р’Р°Р»РёРґР°С†РёСЏ (РјР°РЅР°, РєРґ, С†РµР»СЊ) Рё Р·Р°РїСѓСЃРє РєРґ вЂ” РІ Hero::TryCast.
         if (ab.IsClickable() && ab.IsReady())
             pendingCast_ = ai;
         return true;
@@ -245,22 +245,22 @@ void GameUI::RenderAbilityTooltip(sf::RenderWindow& window, int idx)
     txt += "\n";
     txt += ab.description;
     txt += "\n\n";
-    txt += std::string("Тип: ") + Ability::TypeName(ab.type) + "\n";
-    txt += std::string("Цель: ") + Ability::TargetName(ab.target) + "\n";
+    txt += std::string("РўРёРї: ") + Ability::TypeName(ab.type) + "\n";
+    txt += std::string("Р¦РµР»СЊ: ") + Ability::TargetName(ab.target) + "\n";
     if (ab.manaCost > 0)
-        txt += "Мана: " + oh::ToString(ab.manaCost) + "\n";
+        txt += "РњР°РЅР°: " + oh::ToString(ab.manaCost) + "\n";
     if (ab.cooldown > 0.f)
-        txt += "КД: " + oh::ToString((int)ab.cooldown) + " с\n";
+        txt += "РљР”: " + oh::ToString((int)ab.cooldown) + " СЃ\n";
     if (ab.range > 0.f)
-        txt += "Дальность: " + oh::ToString((int)ab.range) + "\n";
+        txt += "Р”Р°Р»СЊРЅРѕСЃС‚СЊ: " + oh::ToString((int)ab.range) + "\n";
     if (ab.radius > 0.f)
-        txt += "Радиус: " + oh::ToString((int)ab.radius) + "\n";
+        txt += "Р Р°РґРёСѓСЃ: " + oh::ToString((int)ab.radius) + "\n";
     if (ab.passiveChance > 0.f)
-        txt += "Шанс: " + oh::ToString((int)(ab.passiveChance * 100.f)) + "%\n";
+        txt += "РЁР°РЅСЃ: " + oh::ToString((int)(ab.passiveChance * 100.f)) + "%\n";
     if (ab.type == AbilityType::Toggle)
-        txt += std::string("Состояние: ") + (ab.toggled ? "вкл" : "выкл") + "\n";
+        txt += std::string("РЎРѕСЃС‚РѕСЏРЅРёРµ: ") + (ab.toggled ? "РІРєР»" : "РІС‹РєР»") + "\n";
     if (!ab.hotkeyLabel.empty())
-        txt += "Клавиша: " + ab.hotkeyLabel + "\n";
+        txt += "РљР»Р°РІРёС€Р°: " + ab.hotkeyLabel + "\n";
 
     if (!hasFont_) return;
 
@@ -306,7 +306,7 @@ void GameUI::RenderItemTooltip(sf::RenderWindow& window, int idx)
     if (it.stack > 1)
     {
         txt += "\n";
-        txt += "Количество: " + oh::ToString(it.stack);
+        txt += "РљРѕР»РёС‡РµСЃС‚РІРѕ: " + oh::ToString(it.stack);
     }
 
     if (!hasFont_) return;

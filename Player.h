@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Characters.h"
 #include <memory>
 #include <vector>
