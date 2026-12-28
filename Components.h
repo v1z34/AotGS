@@ -153,7 +153,7 @@ class SpriteRenderer
 {
 public:
     SpriteRenderer(float radius, sf::Color color)
-        : shape_(radius)
+        : shape_(radius), baseColor_(color)
     {
         shape_.setOrigin(radius, radius);
         shape_.setFillColor(color);
@@ -162,6 +162,7 @@ public:
     }
 
     void SetColor(sf::Color c) { shape_.setFillColor(c); }
+    void ResetColor()          { shape_.setFillColor(baseColor_); }
 
     void Render(sf::RenderTarget& target, sf::Vector2f pos)
     {
@@ -171,6 +172,7 @@ public:
 
 private:
     sf::CircleShape shape_;
+    sf::Color baseColor_;
 };
 
 // ─────────── PathFollower ───────────

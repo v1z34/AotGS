@@ -179,6 +179,14 @@ public:
 
     void Render(sf::RenderTarget& target) override
 	{
+	    // Перекраска в зависимости от эффектов
+	    if (effects_.HasStun())
+	        renderer_.SetColor(sf::Color(170, 190, 210)); // серо-голубой
+	    else if (effects_.HasSlow())
+	        renderer_.SetColor(sf::Color(140, 200, 255)); // голубоватый
+	    else
+	        renderer_.ResetColor();
+	
 	    renderer_.Render(target, physics_.Position());
 	
 	    const sf::Vector2f pos = physics_.Position();
@@ -215,6 +223,29 @@ public:
 	    mpBar.setPosition(x, y - h - 2.f);
 	    mpBar.setFillColor(sf::Color(60, 120, 230));
 	    target.draw(mpBar);
+	
+	    // Индикатор стана/замедления — кружочек над полосками
+	    float dotY = y - h - 2.f - 10.f;
+	    if (effects_.HasStun())
+	    {
+	        sf::CircleShape dot(4.f);
+	        dot.setOrigin(4.f, 4.f);
+	        dot.setPosition(pos.x, dotY);
+	        dot.setFillColor(sf::Color(255, 240, 80)); // жёлтый — стан
+	        dot.setOutlineColor(sf::Color::Black);
+	        dot.setOutlineThickness(1.f);
+	        target.draw(dot);
+	    }
+	    else if (effects_.HasSlow())
+	    {
+	        sf::CircleShape dot(4.f);
+	        dot.setOrigin(4.f, 4.f);
+	        dot.setPosition(pos.x, dotY);
+	        dot.setFillColor(sf::Color(120, 200, 255)); // голубой — слоу
+	        dot.setOutlineColor(sf::Color::Black);
+	        dot.setOutlineThickness(1.f);
+	        target.draw(dot);
+	    }
 	}
 };
 
@@ -308,6 +339,13 @@ public:
 
     void Render(sf::RenderTarget& target) override
 	{
+	    if (effects_.HasStun())
+	        renderer_.SetColor(sf::Color(170, 190, 210));
+	    else if (effects_.HasSlow())
+	        renderer_.SetColor(sf::Color(140, 200, 255));
+	    else
+	        renderer_.ResetColor();
+	
 	    renderer_.Render(target, physics_.Position());
 	
 	    const sf::Vector2f pos = physics_.Position();
@@ -328,6 +366,28 @@ public:
 	    bar.setPosition(x, y);
 	    bar.setFillColor(sf::Color(210, 50, 50));
 	    target.draw(bar);
+	
+	    float dotY = y - 10.f;
+	    if (effects_.HasStun())
+	    {
+	        sf::CircleShape dot(4.f);
+	        dot.setOrigin(4.f, 4.f);
+	        dot.setPosition(pos.x, dotY);
+	        dot.setFillColor(sf::Color(255, 240, 80));
+	        dot.setOutlineColor(sf::Color::Black);
+	        dot.setOutlineThickness(1.f);
+	        target.draw(dot);
+	    }
+	    else if (effects_.HasSlow())
+	    {
+	        sf::CircleShape dot(4.f);
+	        dot.setOrigin(4.f, 4.f);
+	        dot.setPosition(pos.x, dotY);
+	        dot.setFillColor(sf::Color(120, 200, 255));
+	        dot.setOutlineColor(sf::Color::Black);
+	        dot.setOutlineThickness(1.f);
+	        target.draw(dot);
+	    }
 	}
 };
 
