@@ -29,11 +29,14 @@ public:
     virtual bool TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit) = 0;
     virtual int AbilityCount() const = 0;
     virtual const std::vector<Ability>& Abilities() const = 0;
+	virtual void SetPosition(sf::Vector2f p) = 0;
+virtual const sf::String& Name() const = 0;
 };
 
 class Hero : public Character
 {
 private:
+
     StatusEffects effects_;
     std::vector<Ability> abilities_;
     Health health_;
@@ -58,6 +61,8 @@ private:
     float baseArmor_, baseAttackSpeed_;
     int baseDmgMin_, baseDmgMax_;
     bool attackRanged_;
+	float respawnTimer_;
+	bool  waitingRespawn_;
 
 public:
     Hero(const HeroBlueprint& bp, sf::Vector2f pos, int ownerId)
@@ -72,7 +77,10 @@ public:
           baseHpRegen_(bp.baseHpRegen), baseMpRegen_(bp.baseMpRegen),
           baseArmor_(bp.baseArmor), baseAttackSpeed_(bp.baseAttackSpeed),
           baseDmgMin_(bp.damageMin), baseDmgMax_(bp.damageMax),
-          attackRanged_(bp.attackRanged)
+          attackRanged_(bp.attackRanged),
+		  respawnTimer_(0.f),
+		  waitingRespawn_(false),
+		  name_(bp.name)
     {
         abilities_ = bp.abilities;
         for (std::size_t i = 0; i < abilities_.size(); ++i)
@@ -81,8 +89,12 @@ public:
         mana_.SetMax(50); mana_.FullRestore();
         RecalculateStats();
         health_.FullHeal(); mana_.FullRestore();
+
     }
 
+	sf::String name_;
+	void SetPosition(sf::Vector2f p) { physics_.SetPosition(p); }
+	const sf::String& Name() const { return name_; }
     sf::Vector2f Position() const { return physics_.Position(); }
     sf::FloatRect Bounds() const { return physics_.Bounds(); }
     void SetPath(const std::vector<sf::Vector2f>& path) { follower_.SetPath(path, physics_.Position()); }
@@ -96,6 +108,13 @@ public:
     bool IsStunned() const { return effects_.HasStun(); }
     void ApplySlow(float p, float d) { effects_.AddSlow(p, d); }
 
+	 std::vector<Projectile> TakePendingProjectiles()
+    {
+        std::vector<Projectile> out;
+        out.swap(pending_);
+        return out;
+    }
+
     const std::vector<Ability>& Abilities() const { return abilities_; }
     int AbilityCount() const { return (int)abilities_.size(); }
     bool TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit);
@@ -106,6 +125,19 @@ public:
         for (std::size_t i = 0; i < abilities_.size(); ++i)
             abilities_[i].SetLevel(1);
     }
+
+	void Respawn()
+	{
+	    physics_.SetPosition(spawn_);
+	    physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	    follower_.Clear();
+	    effects_.Clear();
+	    health_.FullHeal();
+	    mana_.FullRestore();
+	    target_ = 0;
+	    waitingRespawn_ = false;
+	    respawnTimer_ = 0.f;
+	}
 
     Experience& GetExperience() { return exp_; }
     int Level() const { return level_; }
@@ -145,40 +177,88 @@ public:
         attack_.SetDamage(baseDmgMin_ + (int)dmgBonus, baseDmgMax_ + (int)dmgBonus);
     }
 
-    std::vector<Projectile> TakePendingProjectiles()
-    {
-        std::vector<Projectile> out; out.swap(pending_); return out;
-    }
-
-    void Update(float dt, TileMap& map) override
-    {
-        effects_.Update(dt);
-        for (std::size_t ai = 0; ai < abilities_.size(); ++ai) abilities_[ai].Update(dt);
-        if (effects_.HasStun()) { follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f)); physics_.Update(dt); return; }
-        int hpGain = hpRegen_.Update(dt); if (hpGain > 0) health_.Heal(hpGain);
-        int mpGain = mpRegen_.Update(dt); if (mpGain > 0) mana_.Add(mpGain);
-        attack_.Update(dt);
-        if (follower_.IsMoving()) {
-            float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
-            physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
-        } else physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
-        physics_.Update(dt);
-        if (target_ != 0 && !target_->IsDead()) {
-            sf::Vector2f to = target_->Position() - physics_.Position();
-            if (oh::Length(to) <= attack_.Range()) {
-                follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
-                if (attack_.Ready()) {
-                    attack_.StartCooldown();
-                    int dmg = attack_.RollDamage();
-                    if (attack_.IsRanged()) pending_.push_back(Projectile(physics_.Position(), target_, dmg));
-                    else target_->TakeDamage(dmg);
-                }
-            }
-        }
-    }
+	void Update(float dt, TileMap& map) override
+	{
+	    effects_.Update(dt);
+	    for (std::size_t ai = 0; ai < abilities_.size(); ++ai)
+	        abilities_[ai].Update(dt);
+	
+	    // ─── Мёртвый герой: ждём респавна ───
+	    if (health_.IsDead())
+	    {
+	        follower_.Clear();
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	
+	        if (!waitingRespawn_)
+	        {
+	            waitingRespawn_ = true;
+	            respawnTimer_ = (float)level_ * 3.5f;
+	        }
+	        else
+	        {
+	            respawnTimer_ -= dt;
+	            if (respawnTimer_ <= 0.f)
+	                Respawn();
+	        }
+	        return;
+	    }
+	
+	    if (effects_.HasStun())
+	    {
+	        follower_.Clear();
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	        physics_.Update(dt);
+	        return;
+	    }
+	
+	    int hpGain = hpRegen_.Update(dt);
+	    if (hpGain > 0) health_.Heal(hpGain);
+	
+	    int mpGain = mpRegen_.Update(dt);
+	    if (mpGain > 0) mana_.Add(mpGain);
+	
+	    attack_.Update(dt);
+	
+	    if (follower_.IsMoving())
+	    {
+	        float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
+	        physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
+	    }
+	    else
+	    {
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	    }
+	
+	    physics_.Update(dt);
+	
+	    if (target_ != 0 && !target_->IsDead())
+	    {
+	        sf::Vector2f to = target_->Position() - physics_.Position();
+	        if (oh::Length(to) <= attack_.Range())
+	        {
+	            follower_.Clear();
+	            physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	
+	            if (attack_.Ready())
+	            {
+	                attack_.StartCooldown();
+	                int dmg = attack_.RollDamage();
+	                if (attack_.IsRanged())
+	                    pending_.push_back(Projectile(physics_.Position(), target_, dmg));
+	                else
+	                    target_->TakeDamage(dmg);
+	            }
+	        }
+	    }
+	}
 
     void Render(sf::RenderTarget& target) override
 	{
+		if (health_.IsDead())
+		{
+		    renderer_.RenderFaded(target, physics_.Position(), 80);
+		    return;
+		}
 	    // Перекраска в зависимости от эффектов
 	    if (effects_.HasStun())
 	        renderer_.SetColor(sf::Color(170, 190, 210)); // серо-голубой
@@ -269,6 +349,10 @@ private:
     int baseDmgMin_, baseDmgMax_, dmgPerLevel_;
     float baseAttackSpeed_;
     bool attackRanged_;
+	sf::String name_;
+	std::vector<Projectile> pending_;
+	float projectileSpeed_;
+	float deathFade_;
 
 public:
     Unit(sf::Vector2f pos, sf::Color color, int ownerId, int level = 1)
@@ -279,15 +363,27 @@ public:
           level_(level), armor_(0.f), moveSpeed_(150.f),
           baseHp_(60), hpPerLevel_(10), baseArmor_(0.f), armorPerLevel_(0.1f),
           baseDmgMin_(10), baseDmgMax_(14), dmgPerLevel_(2),
-          baseAttackSpeed_(1.2f), attackRanged_(false)
+          baseAttackSpeed_(1.2f), attackRanged_(false),
+		  name_(L"Юнит"), pending_(), projectileSpeed_(600.f), deathFade_(0.f)
     {
         RecalculateStats();
         health_.FullHeal();
     }
 
+	void SetPosition(sf::Vector2f p) { physics_.SetPosition(p); }
+	const sf::String& Name() const { return name_; }
+	bool IsMoving() const { return follower_.IsMoving(); }
+
     void ApplyStun(float d) { effects_.AddStun(d); }
     bool IsStunned() const { return effects_.HasStun(); }
     void ApplySlow(float p, float d) { effects_.AddSlow(p, d); }
+
+    std::vector<Projectile> TakePendingProjectiles()
+    {
+        std::vector<Projectile> out;
+        out.swap(pending_);
+        return out;
+    }
 
     sf::Vector2f Position() const { return physics_.Position(); }
     sf::FloatRect Bounds() const { return physics_.Bounds(); }
@@ -315,30 +411,102 @@ public:
                           baseDmgMax_ + (level_ - 1) * dmgPerLevel_);
     }
 
-    std::vector<Projectile> TakePendingProjectiles() { return std::vector<Projectile>(); }
+	void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float attackInterval, float attackRange, bool ranged, float moveSpeed, float projSpeed)
+	{
+	    name_ = name;
+	    baseHp_ = hp; hpPerLevel_ = 0;
+	    health_.SetMax(hp); health_.FullHeal();
+	
+	    baseArmor_ = 0.f; armorPerLevel_ = 0.f; armor_ = 0.f;
+	
+	    baseDmgMin_ = dmgMin; baseDmgMax_ = dmgMax; dmgPerLevel_ = 0;
+	    baseAttackSpeed_ = (attackInterval > 0.001f) ? (1.f / attackInterval) : 1.f;
+	    attackRanged_ = ranged;
+	    moveSpeed_ = moveSpeed;
+	    projectileSpeed_ = projSpeed;
+	
+	    attack_.SetRange(attackRange);
+	    attack_.SetRanged(ranged);
+	    attack_.SetDamage(dmgMin, dmgMax);
+	    attack_.SetAttackSpeed(baseAttackSpeed_);
+	}
 
-    void Update(float dt, TileMap& map) override
-    {
-        effects_.Update(dt);
-        for (std::size_t ai = 0; ai < abilities_.size(); ++ai) abilities_[ai].Update(dt);
-        if (effects_.HasStun()) { follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f)); physics_.Update(dt); return; }
-        attack_.Update(dt);
-        if (follower_.IsMoving()) {
-            float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
-            physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
-        } else physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
-        physics_.Update(dt);
-        if (target_ != 0 && !target_->IsDead()) {
-            sf::Vector2f to = target_->Position() - physics_.Position();
-            if (oh::Length(to) <= attack_.Range()) {
-                follower_.Clear(); physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
-                if (attack_.Ready()) { attack_.StartCooldown(); target_->TakeDamage(attack_.RollDamage()); }
-            }
-        }
-    }
+
+	void Update(float dt, TileMap& map) override
+	{
+	    // ─── Мёртвый крип: плавное исчезновение ───
+	    if (health_.IsDead())
+	    {
+	        deathFade_ += dt;
+	        follower_.Clear();
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	        return;
+	    }
+	
+	    effects_.Update(dt);
+	    for (std::size_t ai = 0; ai < abilities_.size(); ++ai)
+	        abilities_[ai].Update(dt);
+	
+	    if (effects_.HasStun())
+	    {
+	        follower_.Clear();
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	        physics_.Update(dt);
+	        return;
+	    }
+	
+	    attack_.Update(dt);
+	
+	    if (follower_.IsMoving())
+	    {
+	        float speed = moveSpeed_ * (1.f - effects_.SlowPercent());
+	        physics_.SetVelocity(follower_.Update(physics_.Position(), speed));
+	    }
+	    else
+	    {
+	        physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	    }
+	
+	    physics_.Update(dt);
+	
+	    if (target_ != 0 && !target_->IsDead())
+	    {
+	        sf::Vector2f to = target_->Position() - physics_.Position();
+	        if (oh::Length(to) <= attack_.Range())
+	        {
+	            follower_.Clear();
+	            physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+	
+	            if (attack_.Ready())
+	            {
+	                attack_.StartCooldown();
+	                int dmg = attack_.RollDamage();
+	                if (attack_.IsRanged())
+	                    pending_.push_back(Projectile(physics_.Position(), target_, dmg, 0.f, projectileSpeed_));
+	                else
+	                    target_->TakeDamage(dmg);
+	            }
+	        }
+	    }
+	}
+
+	bool IsRemovable() const
+	{
+	    return health_.IsDead() && deathFade_ >= 6.f; // 6 секунд плавного исчезновения
+	}
 
     void Render(sf::RenderTarget& target) override
 	{
+		if (health_.IsDead())
+		{
+		    float t = deathFade_ / 6.f;
+		    if (t < 0.f) t = 0.f;
+		    if (t > 1.f) t = 1.f;
+		    sf::Uint8 alpha = (sf::Uint8)(255.f * (1.f - t));
+		    renderer_.RenderFaded(target, physics_.Position(), alpha);
+		    return;
+		}
+
 	    if (effects_.HasStun())
 	        renderer_.SetColor(sf::Color(170, 190, 210));
 	    else if (effects_.HasSlow())
@@ -393,6 +561,7 @@ public:
 
 inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit)
 {
+	if (health_.IsDead()) return false;
     if (abilityIdx < 0 || abilityIdx >= (int)abilities_.size()) return false;
     Ability& ab = abilities_[abilityIdx];
     if (!ab.IsReady()) return false;
@@ -411,13 +580,8 @@ inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* tar
             if (oh::Length(targetUnit->Position() - physics_.Position()) > ab.range) return false;
             break;
 		case EffectId::FireLeap:
-			physics_.SetPosition(targetPos);
-			follower_.Clear();
-			physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
-			break;
-        //case EffectId::FireLeap:
-        //    if (oh::Length(targetPos - physics_.Position()) > ab.range) return false;
-        //    break;
+			if (oh::Length(targetPos - physics_.Position()) > ab.range) return false;
+		break;
 
         default: return false;
     }
@@ -431,8 +595,10 @@ inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* tar
             pending_.push_back(Projectile(physics_.Position(), targetUnit, ab.damage, ab.stunDuration));
             break;
         case EffectId::FireLeap:
-            physics_.SetPosition(targetPos);
-            break;
+			physics_.SetPosition(targetPos);
+			follower_.Clear();
+			physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
+		break;
     }
     return true;
 }

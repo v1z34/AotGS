@@ -22,6 +22,17 @@ public:
         units_.push_back(std::unique_ptr<Unit>(new Unit(pos, color, id_, level)));
         return *units_.back();
     }
+	Unit& CreateCreep(sf::Vector2f pos, sf::Color color, const sf::String& name, int hp, int dmgMin, int dmgMax, 
+		float attackInterval, float attackRange, bool ranged, float moveSpeed, float projSpeed)
+	{
+	    Unit* u = new Unit(pos, color, id_, 1);
+	    u->ConfigureCreep(name, hp, dmgMin, dmgMax,
+	                      attackInterval, attackRange,
+	                      ranged, moveSpeed, projSpeed);
+	    units_.push_back(std::unique_ptr<Unit>(u));
+	    return *units_.back();
+	}
+
 
     Hero* GetHero() { return hero_.get(); }
     Hero* GetHero() const { return hero_.get(); }

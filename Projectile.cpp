@@ -2,11 +2,12 @@
 #include "Characters.h"
 
 Projectile::Projectile(sf::Vector2f origin, Character* target, int damage,
-                       float stunDuration)
+                       float stunDuration, float speed)
     : pos_(origin),
       target_(target),
       damage_(damage),
       stunDuration_(stunDuration),
+      speed_(speed),
       alive_(true)
 {
     shape_.setRadius(4.f);
@@ -37,7 +38,7 @@ void Projectile::Update(float dt)
         return;
     }
 
-    pos_ = pos_ + (to / dist) * 600.f * dt;
+    pos_ = pos_ + (to / dist) * speed_ * dt;
 }
 
 void Projectile::Render(sf::RenderTarget& target)

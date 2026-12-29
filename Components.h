@@ -8,17 +8,31 @@ public:
     explicit Health(int maxHp = 100) : maxHp_(maxHp), hp_(maxHp) {}
 
     void TakeDamage(int amount) { hp_ -= amount; if (hp_ < 0) hp_ = 0; }
-    void Heal(int amount)       { hp_ += amount; if (hp_ > maxHp_) hp_ = maxHp_; }
-
-    void SetMax(int newMax)
-    {
-        if (newMax < 1) newMax = 1;
-        int missing = maxHp_ - hp_;
-        maxHp_ = newMax;
-        hp_ = maxHp_ - missing;
-        if (hp_ > maxHp_) hp_ = maxHp_;
-        if (hp_ < 1) hp_ = 1;
-    }
+    void Heal(int amount)
+	{
+	    if (hp_ <= 0) return; // мёртвых не лечим
+	    hp_ += amount;
+	    if (hp_ > maxHp_) hp_ = maxHp_;
+	}
+	
+	void SetMax(int newMax)
+	{
+	    if (newMax < 1) newMax = 1;
+	
+	    bool wasDead = (hp_ <= 0);
+	    if (wasDead)
+	    {
+	        maxHp_ = newMax;
+	        hp_ = 0;
+	        return;
+	    }
+	
+	    int missing = maxHp_ - hp_;
+	    maxHp_ = newMax;
+	    hp_ = maxHp_ - missing;
+	    if (hp_ > maxHp_) hp_ = maxHp_;
+	    if (hp_ < 1) hp_ = 1;
+	}
 
     void FullHeal() { hp_ = maxHp_; }
 
@@ -169,6 +183,20 @@ public:
         shape_.setPosition(pos);
         target.draw(shape_);
     }
+	void RenderFaded(sf::RenderTarget& target, sf::Vector2f pos, sf::Uint8 alpha)
+	{
+	    sf::CircleShape tmp = shape_;
+	    sf::Color c = baseColor_;
+	    c.a = alpha;
+	    tmp.setFillColor(c);
+	
+	    sf::Color oc = tmp.getOutlineColor();
+	    oc.a = alpha;
+	    tmp.setOutlineColor(oc);
+	
+	    tmp.setPosition(pos);
+	    target.draw(tmp);
+	}
 
 private:
     sf::CircleShape shape_;
@@ -231,7 +259,8 @@ public:
     float Range() const { return range_; }
     bool IsRanged() const { return ranged_; }
     void StartCooldown() { timer_ = (attackSpeed_ > 0.01f) ? (1.f / attackSpeed_) : 1.f; }
-
+	void SetRange(float r) { range_ = r; }
+	void SetRanged(bool r) { ranged_ = r; }
     int RollDamage() const
     {
         if (dmgMin_ >= dmgMax_) return dmgMin_;
@@ -272,9 +301,18 @@ public:
         }
     }
 
+	void Clear()
+	{
+	    stunLeft_ = 0.f;
+	    slowPercent_ = 0.f;
+	    slowLeft_ = 0.f;
+	}
+
     bool HasStun() const { return stunLeft_ > 0.f; }
     bool HasSlow() const { return slowLeft_ > 0.f; }
     float SlowPercent() const { return slowPercent_; }
+
+
 
 private:
     float stunLeft_, slowPercent_, slowLeft_;

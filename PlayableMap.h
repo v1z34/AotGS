@@ -18,7 +18,11 @@ public:
 
     void Update(float dt, sf::RenderWindow& window);
     void Render(sf::RenderWindow& window);
-
+	void SpawnCreeps();
+	void ResolveCollisions();
+	void UpdateCreepAI();
+	void CleanupDeadUnits();
+	Character* FindNearestEnemyFor(Character* self, float maxRange);
     sf::Vector2f HeroPosition() const;
 
 private:
@@ -37,6 +41,12 @@ private:
     Player  enemyPlayer_;
     Character* selected_;
     std::vector<Projectile> projectiles_;
+	Player redTeam_;
+	Player greenTeam_;
+	Player yellowTeam_;
+	Player blueTeam_;
+	float spawnTimer_;
+	float elapsedTime_;
 
     sf::Texture minimapTex_;
 	GameUI ui_;
