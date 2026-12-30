@@ -3,7 +3,8 @@
 #include <algorithm>
 
 PlayableMap::PlayableMap()
-    : map_(128, 128),
+    :
+	  map_(128, 128),
       localPlayer_(0),
       enemyPlayer_(1),
       redTeam_(2),
@@ -16,7 +17,18 @@ PlayableMap::PlayableMap()
       pendingAbilityIdx_(-1),
       pendingRange_(0.f),
       spawnTimer_(0.f),
-      elapsedTime_(0.f)
+      elapsedTime_(0.f),
+      inputTime_(0.f),
+      lastF1Time_(-10.f),
+      pendingCenterCamera_(false), 
+	  pendingFullscreen_(false),
+	  fps_(0.f),
+      showFps_(false),
+	  minimapCallback_(),
+      hasCameraTarget_(false),
+      cameraTarget_(0.f, 0.f),
+      burnTick_(0.f)
+
 {
     for (int y = 1; y < 127; ++y)
     {
@@ -120,15 +132,17 @@ void PlayableMap::SpawnCreeps()
     };
 
     Camp camps[4] = {
-        { &redTeam_,    34, 34, 58, 58, sf::Color(220, 70, 70),  L"Коготун", L"Джумбо" },
-        { &greenTeam_,  93, 34, 70, 58, sf::Color(80, 200, 90),  L"Зиферд",  L"Галтус" },
-        { &blueTeam_,   34, 93, 58, 70, sf::Color(80, 130, 230), L"Скелар",  L"Падший" },
-        { &yellowTeam_, 93, 93, 70, 70, sf::Color(235, 200, 70), L"Марбок",  L"Шотран" }
+        { &redTeam_,    34, 34, 64, 64, sf::Color(220, 70, 70),  L"Коготун", L"Джумбо" },
+        { &greenTeam_,  93, 34, 64, 64, sf::Color(80, 200, 90),  L"Зиферд",  L"Галтус" },
+        { &blueTeam_,   34, 93, 64, 64, sf::Color(80, 130, 230), L"Скелар",  L"Падший" },
+        { &yellowTeam_, 93, 93, 64, 64, sf::Color(235, 200, 70), L"Марбок",  L"Шотран" }
     };
 
     for (int i = 0; i < 4; ++i)
     {
         Camp& c = camps[i];
+        if (c.team->Units().size() >= 60) continue;
+
         sf::Vector2f spawnPos = map_.TileToWorldCenter(sf::Vector2i(c.spawnX, c.spawnY));
         sf::Vector2f meetPos  = map_.TileToWorldCenter(sf::Vector2i(c.meetX, c.meetY));
 
@@ -137,9 +151,9 @@ void PlayableMap::SpawnCreeps()
 
         // 3 ближних впереди/по фронту
         sf::Vector2f meleePos[3] = {
-            spawnPos + dir * 48.f,
-            spawnPos + dir * 24.f - perp * 24.f,
-            spawnPos + dir * 24.f + perp * 24.f
+            spawnPos + dir * 74.f,
+            spawnPos + dir * 38.f - perp * 38.f,
+            spawnPos + dir * 38.f + perp * 38.f
         };
 
         for (int m = 0; m < 3; ++m)
@@ -161,11 +175,11 @@ void PlayableMap::SpawnCreeps()
         }
 
         // 1 дальний — позади ближних
-        sf::Vector2f rangedPos = spawnPos - dir * 36.f;
+        sf::Vector2f rangedPos = spawnPos - dir * 66.f;
         sf::Vector2i rTile = map_.FindNearestWalkable(map_.WorldToTile(rangedPos));
         sf::Vector2f rPos = map_.TileToWorldCenter(rTile);
 
-        sf::Color rangedColor(c.color.r, c.color.g, c.color.b); // можно чуть светлее
+        sf::Color rangedColor(c.color.r, c.color.g, c.color.b);
         rangedColor.r = (sf::Uint8)std::min(255, (int)rangedColor.r + 40);
         rangedColor.g = (sf::Uint8)std::min(255, (int)rangedColor.g + 40);
         rangedColor.b = (sf::Uint8)std::min(255, (int)rangedColor.b + 40);
@@ -184,10 +198,9 @@ void PlayableMap::SpawnCreeps()
     }
 }
 
-void PlayableMap::ResolveCollisions()
+void PlayableMap::ResolveCollisions(const std::vector<Character*>& all)
 {
-    std::vector<Character*> all = AllCharacters();
-    const float minDist = 24.f; // 12 + 12 радиусы
+    const float minDist = 40.f;
 
     for (std::size_t i = 0; i < all.size(); ++i)
     {
@@ -298,6 +311,7 @@ void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
                         if (ab.effectId == EffectId::FireLeap)
                         {
                             std::vector<Character*> all = AllCharacters();
+							int totalDmg = 0;
                             for (std::size_t i = 0; i < all.size(); ++i)
                             {
                                 Character* c = all[i];
@@ -305,10 +319,13 @@ void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
                                 if (c->IsDead()) continue;
                                 if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius)
                                 {
-                                    c->TakeDamage(ab.damage);
+                                    c->TakeDamage(ab.damage, DamageType::Magical);
+									totalDmg += ab.damage;
                                     c->ApplySlow(ab.slowPercent, ab.slowDuration);
                                 }
                             }
+							if (totalDmg > 0)
+								heroPtr->Heal((int)(totalDmg * heroPtr->MagicLifesteal() * 0.01f));
                         }
                     }
                 }
@@ -418,7 +435,7 @@ void PlayableMap::RebuildMinimapTexture()
 
 bool PlayableMap::HandleMinimapClick(sf::Vector2i mousePx, sf::Mouse::Button button, sf::RenderWindow& window)
 {
-    if (button != sf::Mouse::Right) return false;
+    if (button != sf::Mouse::Left && button != sf::Mouse::Right) return false;
 
     sf::FloatRect r = GetMinimapRect(window);
     sf::Vector2f mp((float)mousePx.x, (float)mousePx.y);
@@ -432,17 +449,58 @@ bool PlayableMap::HandleMinimapClick(sf::Vector2i mousePx, sf::Mouse::Button but
     float mapPxH = (float)map_.Height() * (float)oh::TILE_SIZE;
 
     sf::Vector2f worldPos(fx * mapPxW, fy * mapPxH);
+
+    if (button == sf::Mouse::Left)
+    {
+        // Если активна способность/предмет с кликом по миникарте — отдаём ему
+        if (minimapCallback_)
+        {
+            minimapCallback_(worldPos);
+            return true;
+        }
+
+        // Иначе просто перемещаем камеру в точку клика
+        cameraTarget_ = worldPos;
+        hasCameraTarget_ = true;
+        return true;
+    }
+
+    // ПКМ — как раньше: приказ идти в точку на миникарте
     sf::Vector2i tile = map_.FindNearestWalkable(map_.WorldToTile(worldPos));
     worldPos = map_.TileToWorldCenter(tile);
-
     HandleClick(sf::Mouse::Right, worldPos);
     return true;
 }
 
+void PlayableMap::SetMinimapClickCallback(const MinimapClickCallback& cb)
+{
+    minimapCallback_ = cb;
+}
+
+void PlayableMap::ClearMinimapClickCallback()
+{
+    minimapCallback_ = MinimapClickCallback();
+}
+
+bool PlayableMap::ConsumeCameraTarget(sf::Vector2f& outTarget)
+{
+    if (!hasCameraTarget_) return false;
+    outTarget = cameraTarget_;
+    hasCameraTarget_ = false;
+    return true;
+}
+
+bool PlayableMap::ConsumeCenterCameraRequest()
+{
+    bool v = pendingCenterCamera_;
+    pendingCenterCamera_ = false;
+    return v;
+}
 void PlayableMap::Update(float dt, sf::RenderWindow& window)
 {
+    inputTime_ += dt;
+
     sf::Event e;
-	
     while (window.pollEvent(e))
     {
         if (e.type == sf::Event::Closed)
@@ -452,35 +510,70 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
         else if (e.type == sf::Event::MouseButtonPressed)
         {
             sf::Vector2i mp(e.mouseButton.x, e.mouseButton.y);
-
-            if (ui_.TryClick(mp, e.mouseButton.button))
-                continue;
-
-            if (HandleMinimapClick(mp, e.mouseButton.button, window))
-                continue;
+            if (ui_.TryClick(mp, e.mouseButton.button)) continue;
+            if (HandleMinimapClick(mp, e.mouseButton.button, window)) continue;
 
             sf::Vector2f worldPos = window.mapPixelToCoords(mp);
             HandleClick(e.mouseButton.button, worldPos);
         }
-        else if (e.type == sf::Event::KeyPressed)
+                else if (e.type == sf::Event::KeyPressed)
         {
-            if (ui_.TryHotkey(e.key.code))
+            if (e.key.code == sf::Keyboard::F1)
+            {
+                Hero* h = localPlayer_.GetHero();
+                if (h != 0)
+                {
+                    if (!h->IsDead()) selected_ = h;
+                    if (inputTime_ - lastF1Time_ <= 0.35f) pendingCenterCamera_ = true;
+                    lastF1Time_ = inputTime_;
+                }
                 continue;
+            }
+
+            if (e.key.code == sf::Keyboard::W && e.key.alt)
+            {
+                pendingFullscreen_ = true;
+                continue;
+            }
+
+            if (e.key.code == sf::Keyboard::F11)      // ← добавили
+            {
+                showFps_ = !showFps_;
+                continue;
+            }
+
+            if (ui_.TryHotkey(e.key.code)) continue;
         }
     }
 
-        // ─── Обработка заявки на каст ───
+    // ─── Спавн крипов ───
+    const float FIRST_SPAWN_DELAY = 5.f;
+    const float SPAWN_INTERVAL    = 30.f;
+
+    elapsedTime_ += dt;
+    if (elapsedTime_ >= FIRST_SPAWN_DELAY && spawnTimer_ <= 0.f)
+    {
+        SpawnCreeps();
+        spawnTimer_ = SPAWN_INTERVAL;
+    }
+    if (spawnTimer_ > 0.f) spawnTimer_ -= dt;
+
+    CleanupDeadUnits();
+
+    // ─── Один список персонажей на весь кадр ───
+    frameChars_ = AllCharacters();
+
+    // ─── Обработка заявки на каст ───
     int castIdx = ui_.ConsumeCastRequest();
     if (castIdx >= 0)
     {
         Hero* heroPtr = localPlayer_.GetHero();
-		if (heroPtr != 0 && !heroPtr->IsDead())
+        if (heroPtr != 0 && !heroPtr->IsDead())
         {
             const std::vector<Ability>& abs = heroPtr->Abilities();
             if (castIdx < (int)abs.size())
             {
                 const Ability& ab = abs[castIdx];
-
                 if (ab.target == AbilityTarget::Unit)
                 {
                     targetingMode_ = TargetingMode::UnitTarget;
@@ -495,10 +588,9 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
                 }
                 else
                 {
-                    // Self / None — кастуем сразу
                     Character* target = heroPtr->Target();
                     if (target == 0 || target->IsDead())
-                        target = FindNearestEnemy(heroPtr->Position(), ab.range);
+                        target = FindNearestEnemy(heroPtr->Position(), ab.range, frameChars_);
                     sf::Vector2f tpos = target ? target->Position() : heroPtr->Position();
                     heroPtr->TryCast(castIdx, tpos, target);
                 }
@@ -506,33 +598,39 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
         }
     }
 
-    // Персонажи: тикают кулдауны, двигаются, стреляют
-    std::vector<Character*> all = AllCharacters();
-    for (std::size_t i = 0; i < all.size(); ++i)
+    // ─── Обновление персонажей + сбор снарядов в пул ───
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
     {
-        Character* c = all[i];
+        Character* c = frameChars_[i];
         c->Update(dt, map_);
 
         std::vector<Projectile> spawned = c->TakePendingProjectiles();
         for (std::size_t j = 0; j < spawned.size(); ++j)
-            projectiles_.push_back(spawned[j]);
+        {
+            Projectile* p = projectiles_.Allocate();
+            if (p != 0) *p = spawned[j];
+        }
     }
 
-    for (std::size_t i = 0; i < projectiles_.size(); ++i)
+    // ─── Обновление пула снарядов ───
+    for (std::size_t i = 0; i < projectiles_.Capacity(); ++i)
+    {
+        if (!projectiles_.IsAlive(i)) continue;
         projectiles_[i].Update(dt);
+        if (!projectiles_[i].IsAlive())
+            projectiles_.ReleaseAt(i);
+    }
 
-    std::vector<Projectile> alive;
-    alive.reserve(projectiles_.size());
-    for (std::size_t i = 0; i < projectiles_.size(); ++i)
-        if (projectiles_[i].IsAlive()) alive.push_back(projectiles_[i]);
-    projectiles_.swap(alive);
 
-	CleanupDeadUnits();
+
+    // ─── ИИ и коллизии ───
+    UpdateCreepAI(frameChars_);
+    ResolveCollisions(frameChars_);
 
     if (selected_ != 0 && selected_->IsDead())
         selected_ = 0;
 
-    // Синхронизация: UI = зеркало Hero
+    // ─── UI ───
     Hero* heroSync = localPlayer_.GetHero();
     if (heroSync != 0)
     {
@@ -544,22 +642,73 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
         ui_.SetAbilities(heroSync->Abilities());
     }
 
-    ui_.Update(dt, window);
+	burnTick_ += dt;
+	if (burnTick_ >= 0.5f)
+	{
+    burnTick_ = 0.f;
 
-    // ─── Спавн крипов ───
-    const float FIRST_SPAWN_DELAY = 5.f;    // для теста; потом поменяешь на 90.f
-    const float SPAWN_INTERVAL    = 30.f;
-
-    elapsedTime_ += dt;
-    if (elapsedTime_ >= FIRST_SPAWN_DELAY && spawnTimer_ <= 0.f)
+    // Горение
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
     {
-        SpawnCreeps();
-        spawnTimer_ = SPAWN_INTERVAL;
-    }
-    if (spawnTimer_ > 0.f) spawnTimer_ -= dt;
+        Character* c = frameChars_[i];
+        if (c->IsDead()) continue;
+        float dps = c->BurnDps();
+        if (dps <= 0.f) continue;
+        float rad = c->BurnRadius();
 
-    ResolveCollisions();
-    UpdateCreepAI();
+        for (std::size_t j = 0; j < frameChars_.size(); ++j)
+        {
+            Character* o = frameChars_[j];
+            if (o == c || o->IsDead()) continue;
+            if (o->OwnerId() == c->OwnerId()) continue;
+            if (oh::Length(o->Position() - c->Position()) <= rad)
+                o->TakeDamage((int)(dps * 0.5f), DamageType::Magical);
+        }
+    }
+
+    // Ауры: сброс и раздача
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+        frameChars_[i]->ClearExternalBonuses();
+
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+    {
+        Character* c = frameChars_[i];
+        if (!c->HasAura()) continue;
+        float rad = c->AuraRadius();
+        const StatBonus& b = c->AuraBonus();
+
+        for (std::size_t j = 0; j < frameChars_.size(); ++j)
+        {
+            Character* ally = frameChars_[j];
+            if (ally == c || ally->IsDead()) continue;
+            if (ally->OwnerId() != c->OwnerId()) continue;
+            if (oh::Length(ally->Position() - c->Position()) <= rad)
+                ally->AddExternalBonus(b);
+        }
+    }
+
+    // Пересчёт статов с учётом аур
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+        frameChars_[i]->RecalculateStats();
+	}
+
+    ui_.Update(dt, window);
+}
+bool PlayableMap::ConsumeFullscreenRequest()
+{
+    bool v = pendingFullscreen_;
+    pendingFullscreen_ = false;
+    return v;
+}
+
+void PlayableMap::SetFps(float fps)
+{
+    fps_ = fps;
+}
+
+void PlayableMap::RefreshUI(sf::RenderWindow& window)
+{
+    ui_.Update(0.f, window);
 }
 
 void PlayableMap::CleanupDeadUnits()
@@ -613,11 +762,10 @@ void PlayableMap::CleanupDeadUnits()
         }
     }
 
-    // Удаляем снаряды, летящие в удаляемых
-    std::vector<Projectile> kept;
-    kept.reserve(projectiles_.size());
-    for (std::size_t i = 0; i < projectiles_.size(); ++i)
+        // Удаляем снаряды, летящие в удаляемых
+    for (std::size_t i = 0; i < projectiles_.Capacity(); ++i)
     {
+        if (!projectiles_.IsAlive(i)) continue;
         bool hit = false;
         for (std::size_t j = 0; j < toRemove.size(); ++j)
         {
@@ -627,9 +775,8 @@ void PlayableMap::CleanupDeadUnits()
                 break;
             }
         }
-        if (!hit) kept.push_back(projectiles_[i]);
+        if (hit) projectiles_.ReleaseAt(i);
     }
-    projectiles_.swap(kept);
 
     // Удаляем самих крипов из векторов
     for (int t = 0; t < 6; ++t)
@@ -645,40 +792,19 @@ void PlayableMap::CleanupDeadUnits()
     }
 }
 
-Character* PlayableMap::FindNearestEnemyFor(Character* self, float maxRange)
+void PlayableMap::UpdateCreepAI(const std::vector<Character*>& all)
 {
-    Character* best = 0;
-    float bestSq = maxRange * maxRange;
-
-    std::vector<Character*> all = AllCharacters();
-    for (std::size_t i = 0; i < all.size(); ++i)
-    {
-        Character* c = all[i];
-        if (c == self || c->IsDead()) continue;
-        if (c->OwnerId() == self->OwnerId()) continue;
-
-        sf::Vector2f d = c->Position() - self->Position();
-        float dsq = d.x * d.x + d.y * d.y;
-        if (dsq < bestSq) { bestSq = dsq; best = c; }
-    }
-    return best;
-}
-
-void PlayableMap::UpdateCreepAI()
-{
-    std::vector<Character*> all = AllCharacters();
     for (std::size_t i = 0; i < all.size(); ++i)
     {
         Character* c = all[i];
         if (c->IsDead()) continue;
-        if (c->OwnerId() < 2) continue; // только крипы (id 2..5)
+        if (c->OwnerId() < 2) continue;
 
-        Character* enemy = FindNearestEnemyFor(c, 550.f);
+        Character* enemy = FindNearestEnemyFor(c, 550.f, all);
         if (enemy != 0)
         {
             c->SetTarget(enemy);
 
-            // Если враг вне радиуса атаки и крип стоит — строим путь к врагу
             float dist = oh::Length(enemy->Position() - c->Position());
             if (dist > c->AttackRange() && !((Unit*)c)->IsMoving())
             {
@@ -720,10 +846,12 @@ void PlayableMap::RenderMinimap(sf::RenderWindow& window, const sf::View& worldV
     float mapPxW = (float)map_.Width()  * (float)oh::TILE_SIZE;
     float mapPxH = (float)map_.Height() * (float)oh::TILE_SIZE;
 
-    std::vector<Character*> all = AllCharacters();
-    for (std::size_t i = 0; i < all.size(); ++i)
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
     {
-        sf::Vector2f pos = all[i]->Position();
+        Character* ch = frameChars_[i];
+        if (ch->IsDead() && ch->OwnerId() >= 2) continue;
+
+        sf::Vector2f pos = ch->Position();
         float mx = r.left + (pos.x / mapPxW) * r.width;
         float my = r.top  + (pos.y / mapPxH) * r.height;
 
@@ -731,12 +859,12 @@ void PlayableMap::RenderMinimap(sf::RenderWindow& window, const sf::View& worldV
         dot.setOrigin(3.f, 3.f);
         dot.setPosition(mx, my);
 
-        if (all[i]->OwnerId() == localPlayer_.Id())
+        if (ch->OwnerId() == localPlayer_.Id())
             dot.setFillColor(sf::Color(80, 180, 255));
         else
             dot.setFillColor(sf::Color(255, 80, 80));
 
-        if (all[i] == selected_)
+        if (ch == selected_)
         {
             dot.setOutlineColor(sf::Color::Yellow);
             dot.setOutlineThickness(1.f);
@@ -777,11 +905,21 @@ void PlayableMap::Render(sf::RenderWindow& window)
         window.draw(ring);
     }
 
-    std::vector<Character*> all = AllCharacters();
-    for (std::size_t i = 0; i < all.size(); ++i) all[i]->Render(window);
+    sf::View worldView = window.getView();
 
-        for (std::size_t i = 0; i < projectiles_.size(); ++i)
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+    {
+        Character* c = frameChars_[i];
+        if (!IsInView(worldView, c->Position(), 64.f)) continue;
+        c->Render(window);
+    }
+
+    for (std::size_t i = 0; i < projectiles_.Capacity(); ++i)
+    {
+        if (!projectiles_.IsAlive(i)) continue;
+        if (!IsInView(worldView, projectiles_[i].Position(), 64.f)) continue;
         projectiles_[i].Render(window);
+    }
 
     // ─── Индикатор targeting mode — рисуем В МИРЕ, до переключения на screen-view ───
     if (targetingMode_ != TargetingMode::None)
@@ -813,10 +951,12 @@ void PlayableMap::Render(sf::RenderWindow& window)
         }
     }
 
-    sf::View worldView = window.getView();
     sf::Vector2u ws = window.getSize();
     sf::View screenView(sf::FloatRect(0.f, 0.f, (float)ws.x, (float)ws.y));
+
     window.setView(screenView);
+	ui_.RenderTimer(window, elapsedTime_);
+	if (showFps_) ui_.RenderFPS(window, fps_);
 
     if (!minimapBuilt_) RebuildMinimapTexture();
     RenderMinimap(window, worldView);
@@ -825,12 +965,24 @@ void PlayableMap::Render(sf::RenderWindow& window)
     window.setView(worldView);
 }
 
-Character* PlayableMap::FindNearestEnemy(sf::Vector2f pos, float maxRange)
+bool PlayableMap::IsInView(const sf::View& view, sf::Vector2f pos, float margin) const
+{
+    sf::Vector2f c = view.getCenter();
+    sf::Vector2f s = view.getSize();
+    float left   = c.x - s.x * 0.5f - margin;
+    float right  = c.x + s.x * 0.5f + margin;
+    float top    = c.y - s.y * 0.5f - margin;
+    float bottom = c.y + s.y * 0.5f + margin;
+    return pos.x >= left && pos.x <= right &&
+           pos.y >= top  && pos.y <= bottom;
+}
+
+Character* PlayableMap::FindNearestEnemy(sf::Vector2f pos, float maxRange,
+                                         const std::vector<Character*>& all)
 {
     Character* best = 0;
     float bestDistSq = maxRange * maxRange;
 
-    std::vector<Character*> all = AllCharacters();
     for (std::size_t i = 0; i < all.size(); ++i)
     {
         Character* c = all[i];
@@ -844,6 +996,25 @@ Character* PlayableMap::FindNearestEnemy(sf::Vector2f pos, float maxRange)
             bestDistSq = dsq;
             best = c;
         }
+    }
+    return best;
+}
+
+Character* PlayableMap::FindNearestEnemyFor(Character* self, float maxRange,
+                                            const std::vector<Character*>& all)
+{
+    Character* best = 0;
+    float bestSq = maxRange * maxRange;
+
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        Character* c = all[i];
+        if (c == self || c->IsDead()) continue;
+        if (c->OwnerId() == self->OwnerId()) continue;
+
+        sf::Vector2f d = c->Position() - self->Position();
+        float dsq = d.x * d.x + d.y * d.y;
+        if (dsq < bestSq) { bestSq = dsq; best = c; }
     }
     return best;
 }

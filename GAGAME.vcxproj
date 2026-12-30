@@ -34,7 +34,9 @@
     <ClInclude Include="GameUI.h" />
     <ClInclude Include="HeroBlueprint.h" />
     <ClInclude Include="HeroFactory.h" />
+    <ClInclude Include="ObjectPool.h" />
     <ClInclude Include="OverHead.h" />
+    <ClInclude Include="PassiveStats.h" />
     <ClInclude Include="PlayableMap.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Projectile.h" />

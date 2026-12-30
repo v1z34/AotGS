@@ -331,5 +331,20 @@ void TileMap::Render(sf::RenderTarget& target) const
 {
     if (va_dirty_ || va_.getVertexCount() == 0)
         RebuildVA();
-    target.draw(va_);
+
+    sf::View v = target.getView();
+    sf::Vector2f c = v.getCenter();
+    sf::Vector2f s = v.getSize();
+    float top    = c.y - s.y * 0.5f;
+    float bottom = c.y + s.y * 0.5f;
+
+    int y0 = (int)(top / (float)oh::TILE_SIZE) - 1;
+    int y1 = (int)(bottom / (float)oh::TILE_SIZE) + 1;
+    if (y0 < 0) y0 = 0;
+    if (y1 >= (int)height_) y1 = (int)height_ - 1;
+    if (y0 > y1) return;
+
+    int start = y0 * (int)width_ * 4;
+    int count = (y1 - y0 + 1) * (int)width_ * 4;
+    target.draw(&va_[start], (std::size_t)count, sf::Quads);
 }

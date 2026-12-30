@@ -172,7 +172,7 @@ public:
         shape_.setOrigin(radius, radius);
         shape_.setFillColor(color);
         shape_.setOutlineColor(sf::Color::Black);
-        shape_.setOutlineThickness(1.f);
+        shape_.setOutlineThickness(2.f);
     }
 
     void SetColor(sf::Color c) { shape_.setFillColor(c); }

@@ -1,5 +1,7 @@
-﻿#include "GameUI.h"
+﻿#define _CRT_SECURE_NO_WARNINGS
+#include "GameUI.h"
 #include <iostream>
+#include <cstdio>
 
 // Помощник: int → sf::String (цифры ASCII, so конвертация безопасна)
 static sf::String SfInt(int v)
@@ -7,6 +9,59 @@ static sf::String SfInt(int v)
     char buf[24];
     sprintf(buf, "%d", v);
     return sf::String(buf);
+}
+
+void GameUI::RenderFPS(sf::RenderWindow& window, float fps)
+{
+    if (!hasFont_) return;
+
+    char buf[32];
+    sprintf(buf, "FPS: %.0f", fps);
+
+    sf::Text t;
+    t.setFont(uiFont_);
+    t.setCharacterSize(18);
+    t.setString(sf::String(buf));
+    t.setFillColor(sf::Color::White);
+    t.setOutlineColor(sf::Color::Black);
+    t.setOutlineThickness(1.f);
+    t.setPosition(8.f, 8.f);
+
+    window.draw(t);
+}
+
+void GameUI::RenderTimer(sf::RenderWindow& window, float seconds)
+{
+    if (!hasFont_) return;
+
+    int total = (int)seconds;
+    if (total < 0) total = 0;
+
+    int hrs  = total / 3600;
+    int mins = (total % 3600) / 60;
+    int secs = total % 60;
+
+    char buf[32];
+    if (hrs > 0)
+        sprintf(buf, "%d:%02d:%02d", hrs, mins, secs);
+    else
+        sprintf(buf, "%02d:%02d", mins, secs);
+
+    sf::Text t;
+    t.setFont(uiFont_);
+    t.setCharacterSize(28);
+    t.setString(sf::String(buf));
+    t.setFillColor(sf::Color::White);
+    t.setOutlineColor(sf::Color::Black);
+    t.setOutlineThickness(2.f);
+
+    sf::FloatRect gb = t.getLocalBounds();
+    t.setOrigin(gb.left + gb.width * 0.5f, gb.top);
+
+    float winW = (float)window.getSize().x;
+    t.setPosition(winW * 0.5f, 12.f);
+
+    window.draw(t);
 }
 
 GameUI::GameUI()

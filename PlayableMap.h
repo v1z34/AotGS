@@ -3,6 +3,8 @@
 #include "Player.h"
 #include "Projectile.h"
 #include "GameUI.h"
+#include "ObjectPool.h"
+#include <functional>
 
 enum class TargetingMode
 {
@@ -16,16 +18,32 @@ class PlayableMap
 public:
     PlayableMap();
 
+	typedef std::function<void(sf::Vector2f)> MinimapClickCallback;
+
+    void SetMinimapClickCallback(const MinimapClickCallback& cb);
+    void ClearMinimapClickCallback();
+    bool ConsumeCameraTarget(sf::Vector2f& outTarget);
+
+	void SetFps(float fps);
+	bool ConsumeFullscreenRequest();
+	bool ConsumeCenterCameraRequest();
+	void RefreshUI(sf::RenderWindow& window);
     void Update(float dt, sf::RenderWindow& window);
     void Render(sf::RenderWindow& window);
 	void SpawnCreeps();
-	void ResolveCollisions();
-	void UpdateCreepAI();
 	void CleanupDeadUnits();
-	Character* FindNearestEnemyFor(Character* self, float maxRange);
-    sf::Vector2f HeroPosition() const;
+	void ResolveCollisions(const std::vector<Character*>& all);
+	void UpdateCreepAI(const std::vector<Character*>& all);
+	Character* FindNearestEnemyFor(Character* self, float maxRange,
+    const std::vector<Character*>& all);
+	Character* FindNearestEnemy(sf::Vector2f pos, float maxRange,
+    const std::vector<Character*>& all);
+	bool IsInView(const sf::View& view, sf::Vector2f pos, float margin = 64.f) const;
+	sf::Vector2f HeroPosition() const;
 
 private:
+
+
     void HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos);
     std::vector<Character*> AllCharacters();
     Character* FindCharacterAt(sf::Vector2f worldPos);
@@ -35,18 +53,30 @@ private:
     void RenderMinimap(sf::RenderWindow& window, const sf::View& worldView);
     bool HandleMinimapClick(sf::Vector2i mousePx, sf::Mouse::Button button, sf::RenderWindow& window);
 
-	Character* FindNearestEnemy(sf::Vector2f pos, float maxRange);
+	std::vector<Character*> frameChars_;
+	float inputTime_;
+	float lastF1Time_;
+	bool  pendingCenterCamera_;
+	bool pendingFullscreen_;
+
+	float fps_;
+	bool  showFps_;
+	
     TileMap map_;
     Player  localPlayer_;
     Player  enemyPlayer_;
     Character* selected_;
-    std::vector<Projectile> projectiles_;
+    ObjectPool<Projectile, 512> projectiles_;
 	Player redTeam_;
 	Player greenTeam_;
 	Player yellowTeam_;
 	Player blueTeam_;
 	float spawnTimer_;
 	float elapsedTime_;
+
+	MinimapClickCallback minimapCallback_;
+    bool                 hasCameraTarget_;
+    sf::Vector2f         cameraTarget_;
 
     sf::Texture minimapTex_;
 	GameUI ui_;
@@ -55,5 +85,7 @@ private:
 	TargetingMode targetingMode_;
 	int           pendingAbilityIdx_;
 	float         pendingRange_;     // для отрисовки радиуса
+
+	float burnTick_;
 
 };

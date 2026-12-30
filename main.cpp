@@ -1,6 +1,16 @@
 ﻿#include "OverHead.h"
 #include "PlayableMap.h"
 
+//Пример использования callback для телепорта на союзную башню/базу (когда сделаешь предмет/способность):
+	// При активации способности:
+//	game.SetMinimapClickCallback([this, &game](sf::Vector2f worldPos)
+//{
+//    // например, телепорт героя в worldPos или к ближайшей союзной башне
+//    Hero* h = localPlayer.GetHero();
+//    if (h) h->SetPosition(worldPos);
+//    game.ClearMinimapClickCallback();
+//});
+
 
 int main()
 {
@@ -9,8 +19,8 @@ int main()
     const unsigned int WIN_H = 720;
 
     // View 1920x1080 (16:9)
-    const float VIEW_W = 1920.f;
-    const float VIEW_H = 1080.f;
+	const float VIEW_W = 1280.f;
+    const float VIEW_H = 720.f;
 
     // Ширина «краевой зоны» в пикселях экрана — насколько близко
     // нужно подвести мышь к краю, чтобы камера поехала.
@@ -36,11 +46,27 @@ int main()
     window.setView(view);
 
     sf::Clock clock;
+	sf::Clock fpsClock;
+    int frameCount = 0;
+    float fps = 0.f;
+
+	bool isFullscreen = false;
 
     while (window.isOpen())
     {
-        float dt = clock.restart().asSeconds();
-		if (dt > 0.05f) dt = 0.05f;   // 20 FPS — потолок кадра
+        
+		float rawDt = clock.restart().asSeconds();
+        frameCount++;
+        if (fpsClock.getElapsedTime().asSeconds() >= 1.f)
+        {
+            float elapsed = fpsClock.restart().asSeconds();
+            fps = (float)frameCount / elapsed;
+            frameCount = 0;
+        }
+
+        float dt = rawDt;
+        if (dt > 0.05f) dt = 0.05f;
+
         // ─── Краевой скролл камеры ───
 		sf::Vector2f camDelta(0.f, 0.f);
 		
@@ -78,8 +104,70 @@ int main()
         // View выставляем ДО Update — тогда mapPixelToCoords
         // в кликах мыши попадает в правильные мировые координаты
         window.setView(view);
+		game.SetFps(fps);
 
         game.Update(dt, window);
+
+		        if (game.ConsumeFullscreenRequest())
+        {
+            if (!isFullscreen)
+            {
+                sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
+                window.create(desktop,
+                              "GAGAME — Arena of the Golden Sphere",
+                              sf::Style::Fullscreen);
+                isFullscreen = true;
+            }
+            else
+            {
+                window.create(sf::VideoMode(WIN_W, WIN_H),
+                              "GAGAME — Arena of the Golden Sphere",
+                              sf::Style::Default);
+                isFullscreen = false;
+            }
+
+            window.setView(view);
+            game.RefreshUI(window);
+        }
+
+		//if (game.ConsumeCenterCameraRequest())
+        //{
+        //    view.setCenter(game.HeroPosition());
+		//
+        //    c = view.getCenter();
+        //    half = view.getSize() / 2.f;
+        //    if (c.x < half.x)          c.x = half.x;
+        //    if (c.x > MAP_W - half.x)  c.x = MAP_W - half.x;
+        //    if (c.y < half.y)          c.y = half.y;
+        //    if (c.y > MAP_H - half.y)  c.y = MAP_H - half.y;
+        //    view.setCenter(c);
+		//
+        //    window.setView(view);
+        //}
+
+		sf::Vector2f camTarget;
+        bool hasCamTarget = game.ConsumeCameraTarget(camTarget);
+
+        if (!hasCamTarget && game.ConsumeCenterCameraRequest())
+        {
+            camTarget = game.HeroPosition();
+            hasCamTarget = true;
+        }
+
+        if (hasCamTarget)
+        {
+            view.setCenter(camTarget);
+
+            c = view.getCenter();
+            half = view.getSize() / 2.f;
+            if (c.x < half.x)          c.x = half.x;
+            if (c.x > MAP_W - half.x)  c.x = MAP_W - half.x;
+            if (c.y < half.y)          c.y = half.y;
+            if (c.y > MAP_H - half.y)  c.y = MAP_H - half.y;
+            view.setCenter(c);
+
+            window.setView(view);
+        }
 
         window.clear(sf::Color(30, 30, 35));
         game.Render(window);

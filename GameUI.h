@@ -6,6 +6,9 @@ class GameUI
 public:
     GameUI();
 
+	void RenderTimer(sf::RenderWindow& window, float seconds);
+	void RenderFPS(sf::RenderWindow& window, float fps);
+
     void Init(unsigned int abilityCount);
     void SetAbilities(const std::vector<Ability>& list);
     void SetItems(const std::vector<Item>& list);

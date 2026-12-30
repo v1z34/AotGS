@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "OverHead.h"
+#include "PassiveStats.h"
 
 enum class AbilityType { Passive, PassiveChance, Active, Toggle, Channeled };
 enum class AbilityTarget { None, Self, Unit, Point, Area };
@@ -16,7 +17,8 @@ public:
           range(0.f), radius(0.f), manaCost(0), cooldown(0.f),
           passiveChance(0.f), cooldownLeft(0.f), toggled(false),
           effectId(EffectId::None), damage(0), stunDuration(0.f),
-          slowPercent(0.f), slowDuration(0.f)
+          slowPercent(0.f), slowDuration(0.f),
+		  bonus(), isAura(false), auraRadius(0.f)
     {
         for (int i = 0; i < 4; ++i)
         {
@@ -35,6 +37,9 @@ public:
     AbilityType   type;
     AbilityTarget target;
     AbilityOwner  owner;
+	StatBonus bonus;
+    bool      isAura;
+    float     auraRadius;
 
     int   maxLevel, currentLevel;
     float damageByLevel[4], slowByLevel[4], rangeByLevel[4], cooldownByLevel[4];

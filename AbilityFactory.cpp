@@ -24,27 +24,29 @@ Ability AbilityFactory::MakeStunShot()
 Ability AbilityFactory::MakeEndurance()
 {
     Ability a;
-    a.name        = L"Выносливость";
+    a.name = L"Выносливость";
     a.description = L"Пассивная: +10% к максимальному здоровью.";
-    a.iconLetter  = 'E';
-    a.iconColor   = sf::Color(80, 160, 80);
-    a.type        = AbilityType::Passive;
-	a.owner = AbilityOwner::Hero;
+    a.iconLetter = 'E';
+    a.iconColor = sf::Color(80, 160, 80);
+    a.type = AbilityType::Passive;
+    a.owner = AbilityOwner::Hero;
+    a.bonus.hpPct = 10.f;
     return a;
 }
 
 Ability AbilityFactory::MakeCritStrike()
 {
     Ability a;
-    a.name        = L"Критический удар";
-    a.description = L"Пассивная: с шансом 25% обычная атака\n"
-                    L"наносит двойной урон.";
-    a.iconLetter  = 'C';
-    a.iconColor   = sf::Color(200, 50, 50);
-    a.type        = AbilityType::PassiveChance;
+    a.name = L"Критический удар";
+    a.description = L"Пассивная: с шансом 25% обычная атака наносит двойной урон.";
+    a.iconLetter = 'C';
+    a.iconColor = sf::Color(200, 50, 50);
+    a.type = AbilityType::PassiveChance;
     a.passiveChance = 0.25f;
-	a.owner = AbilityOwner::Hero;
-	a.hotkeyLabel = L"C";
+    a.owner = AbilityOwner::Hero;
+    a.hotkeyLabel = L"C";
+    a.bonus.critChancePct = 25.f;
+    a.bonus.critDamagePct = 100.f;
     return a;
 }
 
@@ -81,4 +83,85 @@ std::vector<Ability> AbilityFactory::MakeMageSet()
     list.push_back(MakeEndurance());
     list.push_back(MakeCritStrike());
     return list;
+}
+
+Ability AbilityFactory::MakeStatPassive(const sf::String& name, const sf::String& desc,
+                                        char iconLetter, sf::Color iconColor,
+                                        const StatBonus& bonus)
+{
+    Ability a;
+    a.name = name;
+    a.description = desc;
+    a.iconLetter = iconLetter;
+    a.iconColor = iconColor;
+    a.type = AbilityType::Passive;
+    a.owner = AbilityOwner::Hero;
+    a.bonus = bonus;
+    return a;
+}
+
+Ability AbilityFactory::MakeDodgePassive(float pct)
+{
+    StatBonus b; b.dodgePct = pct;
+    return MakeStatPassive(L"Уклонение", L"Шанс уклониться от атаки.",
+                           'D', sf::Color(120, 200, 120), b);
+}
+
+Ability AbilityFactory::MakeLifestealPassive(float physPct, float magicPct)
+{
+    StatBonus b; b.lifestealPhysPct = physPct; b.lifestealMagicPct = magicPct;
+    return MakeStatPassive(L"Вампиризм", L"Часть урона возвращается здоровьем.",
+                           'V', sf::Color(180, 60, 80), b);
+}
+
+Ability AbilityFactory::MakeStunPassive(float chance, float duration)
+{
+    StatBonus b; b.stunChancePct = chance; b.stunDuration = duration;
+    return MakeStatPassive(L"Оглушающий удар", L"Атака может оглушить цель.",
+                           'O', sf::Color(255, 220, 80), b);
+}
+
+Ability AbilityFactory::MakeBurnPassive(float dps, float radius)
+{
+    StatBonus b; b.burnDps = dps; b.burnRadius = radius;
+    return MakeStatPassive(L"Горение", L"Периодически обжигает врагов рядом.",
+                           'B', sf::Color(255, 120, 40), b);
+}
+
+Ability AbilityFactory::MakeSlowAttackPassive(float pct, float duration)
+{
+    StatBonus b; b.slowOnHitPct = pct; b.slowOnHitDuration = duration;
+    return MakeStatPassive(L"Ледяные атаки", L"Атаки замедляют цель.",
+                           'S', sf::Color(140, 200, 255), b);
+}
+
+Ability AbilityFactory::MakeResistPassive(float physPct, float magicPct)
+{
+    StatBonus b; b.physResistPct = physPct; b.magicResistPct = magicPct;
+    return MakeStatPassive(L"Стойкость", L"Сопротивление физ. и маг. урону.",
+                           'R', sf::Color(160, 160, 180), b);
+}
+
+Ability AbilityFactory::MakeAttributesPassive(float str, float agi, float intel)
+{
+    StatBonus b; b.strFlat = str; b.agiFlat = agi; b.intFlat = intel;
+    return MakeStatPassive(L"Комплекс характеристик", L"+Сила, +Ловкость, +Разум.",
+                           'T', sf::Color(200, 180, 80), b);
+}
+
+Ability AbilityFactory::MakeAuraPassive(const sf::String& name, char iconLetter,
+                                        sf::Color iconColor, float radius,
+                                        const StatBonus& allyBonus)
+{
+    Ability a;
+    a.name = name;
+    a.description = L"Аура: усиливает союзников в радиусе.";
+    a.iconLetter = iconLetter;
+    a.iconColor = iconColor;
+    a.type = AbilityType::Passive;
+    a.owner = AbilityOwner::Hero;
+    a.isAura = true;
+    a.auraRadius = radius;
+    a.bonus = allyBonus;
+    return a;
 }
