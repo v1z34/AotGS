@@ -1,5 +1,6 @@
 ﻿#include "PlayableMap.h"
 #include "HeroFactory.h"
+#include "ItemFactory.h"
 #include <algorithm>
 
 PlayableMap::PlayableMap()
@@ -27,7 +28,10 @@ PlayableMap::PlayableMap()
 	  minimapCallback_(),
       hasCameraTarget_(false),
       cameraTarget_(0.f, 0.f),
-      burnTick_(0.f)
+      burnTick_(0.f),
+      heroNearShop_(false),
+      shopPos_(0.f, 0.f),
+      shopRadius_(350.f)
 
 {
     for (int y = 1; y < 127; ++y)
@@ -85,6 +89,7 @@ PlayableMap::PlayableMap()
                 map_.SetWalkable(colX[c] + cx, colY[c] + cy, false);
 
 	HeroBlueprint bp = HeroFactory::MakePyzhunets();
+	shopPos_ = map_.TileToWorldCenter(sf::Vector2i(15, 62)); // лавка торговца у базы (левее спавна, не под героем)
 	Hero& hero = localPlayer_.CreateHero(bp, map_.TileToWorldCenter(sf::Vector2i(18, 62)));
 
     localPlayer_.CreateUnit(
@@ -107,15 +112,11 @@ PlayableMap::PlayableMap()
     ui_.Init((unsigned int)hero.AbilityCount());
     ui_.SetAbilities(hero.Abilities());
 
-        std::vector<Item> items;
-    Item it1; it1.name = L"Деревянный щит";     it1.description = L"+2 к защите.";
-              it1.iconLetter = 'S'; it1.iconColor = sf::Color(150,110,70);  it1.stack = 1; items.push_back(it1);
-    Item it2; it2.name = L"Перчатки скорости";  it2.description = L"+10% к скорости атаки.";
-              it2.iconLetter = 'G'; it2.iconColor = sf::Color(180,160,60);  it2.stack = 1; items.push_back(it2);
-    Item it3; it3.name = L"Стальной клинок";    it3.description = L"+15 к урону.";
-              it3.iconLetter = 'W'; it3.iconColor = sf::Color(160,170,180); it3.stack = 1; items.push_back(it3);
-    while (items.size() < 9) items.push_back(Item());
-    ui_.SetItems(items);
+	itemCatalog_ = ItemFactory::MakeCatalog();
+	ui_.SetShopCatalog(itemCatalog_);
+
+    // Инвентарь в UI — реальный инвентарь героя
+    ui_.SetItems(hero.Inventory());
 
 }
 
@@ -163,7 +164,8 @@ void PlayableMap::SpawnCreeps()
 
             Unit& u = c.team->CreateCreep(
                 pos, c.color, sf::String(c.meleeName),
-                400, 17, 21, 1.8f, 90.f, false, 280.f, 0.f);
+                400, 17, 21, 1.8f, 90.f, false, 280.f, 0.f,
+                30, 45);   // награда: золото, опыт
 
             std::vector<sf::Vector2i> tp = map_.FindPath(
                 tile, map_.FindNearestWalkable(sf::Vector2i(c.meetX, c.meetY)));
@@ -186,7 +188,8 @@ void PlayableMap::SpawnCreeps()
 
         Unit& ru = c.team->CreateCreep(
             rPos, rangedColor, sf::String(c.rangedName),
-            250, 25, 31, 2.0f, 500.f, true, 280.f, 750.f);
+            250, 25, 31, 2.0f, 500.f, true, 280.f, 750.f,
+            45, 65);  // дальний крип богаче
 
         std::vector<sf::Vector2i> rtp = map_.FindPath(
             rTile, map_.FindNearestWalkable(sf::Vector2i(c.meetX, c.meetY)));
@@ -320,6 +323,8 @@ void PlayableMap::HandleClick(sf::Mouse::Button button, sf::Vector2f worldPos)
                                 if (oh::Length(c->Position() - heroPtr->Position()) <= ab.radius)
                                 {
                                     c->TakeDamage(ab.damage, DamageType::Magical);
+                                    if (c->IsDead())
+                                        heroPtr->CollectBounty(c);
 									totalDmg += ab.damage;
                                     c->ApplySlow(ab.slowPercent, ab.slowDuration);
                                 }
@@ -542,8 +547,34 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
                 continue;
             }
 
+            if (e.key.code == sf::Keyboard::B)        // лавка торговца
+            {
+                if (ui_.IsShopOpen())
+                    ui_.CloseShop();
+                else if (heroNearShop_)
+                    ui_.OpenShop();
+                else
+                    ui_.ShowToast(L"Торговец далеко — лавка у базы (клавиша B)");
+                continue;
+            }
+
+            if (e.key.code == sf::Keyboard::Escape && ui_.IsShopOpen())
+            {
+                ui_.CloseShop();
+                continue;
+            }
+
             if (ui_.TryHotkey(e.key.code)) continue;
         }
+    }
+
+    // ─── Лавка торговца: близость героя и синхронизация UI ───
+    Hero* hero0 = localPlayer_.GetHero();
+    heroNearShop_ = (hero0 != 0 && !hero0->IsDead() &&
+                     oh::Length(hero0->Position() - shopPos_) <= shopRadius_);
+    if (hero0 != 0)
+    {
+        ui_.SetItems(hero0->Inventory());
     }
 
     // ─── Спавн крипов ───
@@ -596,6 +627,44 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
                 }
             }
         }
+    }
+
+	int buyId = ui_.ConsumeBuyRequest();
+    if (buyId > 0)
+    {
+        Hero* h = localPlayer_.GetHero();
+        if (h != 0 && !h->IsDead() && heroNearShop_)
+        {
+            const Item* def = ui_.FindCatalogItem(buyId);
+            if (def != 0 && def->shopItem)
+            {
+                if (h->Gold() < def->price)
+                    ui_.ShowToast(L"Не хватает золота");
+                else if (!h->CanAddItem(*def))
+                    ui_.ShowToast(L"Инвентарь полон");
+                else if (h->SpendGold(def->price))
+                {
+                    h->AddItem(*def);
+                    h->TryCombineRecipes(itemCatalog_); // авто-сборка рецептов
+                    h->RecalculateStats();
+
+                    sf::String msg = L"Куплено: ";
+                    msg += def->name;
+                    ui_.ShowToast(msg);
+                }
+            }
+        }
+        else if (h != 0 && !h->IsDead() && !heroNearShop_)
+            ui_.ShowToast(L"Торговец далеко — лавка у базы (клавиша B)");
+    }
+
+    // ─── Использование расходника из инвентаря ───
+    int useIdx = ui_.ConsumeItemRequest();
+    if (useIdx >= 0)
+    {
+        Hero* h = localPlayer_.GetHero();
+        if (h != 0)
+            h->UseItem(useIdx);
     }
 
     // ─── Обновление персонажей + сбор снарядов в пул ───
@@ -888,11 +957,50 @@ void PlayableMap::RenderMinimap(sf::RenderWindow& window, const sf::View& worldV
     vr.setOutlineColor(sf::Color::Yellow);
     vr.setOutlineThickness(1.f);
     window.draw(vr);
+
+    // Лавка торговца на миникарте
+    {
+        float sx = r.left + (shopPos_.x / mapPxW) * r.width;
+        float sy = r.top  + (shopPos_.y / mapPxH) * r.height;
+        sf::RectangleShape shop(sf::Vector2f(8.f, 8.f));
+        shop.setPosition(sx - 4.f, sy - 4.f);
+        shop.setFillColor(sf::Color(255, 210, 60));
+        shop.setOutlineColor(sf::Color::Black);
+        shop.setOutlineThickness(1.f);
+        window.draw(shop);
+    }
 }
 
 void PlayableMap::Render(sf::RenderWindow& window)
 {
     map_.Render(window);
+
+    // ─── Лавка торговца у базы ───
+    {
+        sf::CircleShape zone(shopRadius_);
+        zone.setOrigin(shopRadius_, shopRadius_);
+        zone.setPosition(shopPos_);
+        zone.setFillColor(sf::Color(255, 200, 60, 26));
+        zone.setOutlineColor(sf::Color(255, 200, 60, 90));
+        zone.setOutlineThickness(2.f);
+        window.draw(zone);
+
+        sf::CircleShape tent(64.f);
+        tent.setOrigin(64.f, 64.f);
+        tent.setPosition(shopPos_);
+        tent.setFillColor(sf::Color(200, 150, 40));
+        tent.setOutlineColor(sf::Color(80, 50, 10));
+        tent.setOutlineThickness(3.f);
+        window.draw(tent);
+
+        sf::CircleShape coin(16.f);
+        coin.setOrigin(16.f, 16.f);
+        coin.setPosition(shopPos_ + sf::Vector2f(0.f, -88.f));
+        coin.setFillColor(sf::Color(255, 230, 90));
+        coin.setOutlineColor(sf::Color(120, 90, 20));
+        coin.setOutlineThickness(2.f);
+        window.draw(coin);
+    }
 
     if (selected_ != 0)
     {
@@ -961,6 +1069,32 @@ void PlayableMap::Render(sf::RenderWindow& window)
     if (!minimapBuilt_) RebuildMinimapTexture();
     RenderMinimap(window, worldView);
     ui_.Render(window);
+
+    // ─── Панель героя: статы, опыт, золото ───
+    Hero* heroPtr = localPlayer_.GetHero();
+    if (heroPtr != 0 && !ui_.IsShopOpen())
+    {
+        HeroPanelInfo pi;
+        pi.name   = heroPtr->Name();
+        pi.color  = heroPtr->Color();
+        pi.level  = heroPtr->Level();
+        pi.hp     = heroPtr->HP();
+        pi.maxHp  = heroPtr->MaxHP();
+        pi.mp     = heroPtr->MP();
+        pi.maxMp  = heroPtr->MaxMP();
+        pi.xp     = heroPtr->XP();
+        pi.xpNext = heroPtr->XPNext();
+        pi.gold   = heroPtr->Gold();
+        pi.str    = heroPtr->Str();
+        pi.agi    = heroPtr->Agi();
+        pi.intel  = heroPtr->Intel();
+        pi.dmgMin = heroPtr->DamageMin();
+        pi.dmgMax = heroPtr->DamageMax();
+        pi.armor  = heroPtr->Armor();
+        pi.moveSpeed = heroPtr->MoveSpeed();
+        pi.attackSpeed = heroPtr->AttackSpeedValue();
+        ui_.RenderHeroPanel(window, pi);
+    }
 
     window.setView(worldView);
 }

@@ -92,13 +92,14 @@ int main()
         if (camDelta.x != 0.f || camDelta.y != 0.f)
             view.move(camDelta * CAM_SPEED * dt);
 
-        // ─── Ограничение камеры границами карты ───
+        // ─── Ограничение камеры: за край можно выехать на пол-экрана ───
+        // (базы в нижних углах карты больше не прячутся под UI)
         sf::Vector2f c = view.getCenter();
         sf::Vector2f half = view.getSize() / 2.f;
-        if (c.x < half.x)          c.x = half.x;
-        if (c.x > MAP_W - half.x)  c.x = MAP_W - half.x;
-        if (c.y < half.y)          c.y = half.y;
-        if (c.y > MAP_H - half.y)  c.y = MAP_H - half.y;
+        if (c.x < half.x * 0.5f)          c.x = half.x * 0.5f;
+        if (c.x > MAP_W - half.x * 0.5f)  c.x = MAP_W - half.x * 0.5f;
+        if (c.y < half.y * 0.5f)          c.y = half.y * 0.5f;
+        if (c.y > MAP_H - half.y * 0.5f)  c.y = MAP_H - half.y * 0.5f;
         view.setCenter(c);
 
         // View выставляем ДО Update — тогда mapPixelToCoords
@@ -160,10 +161,10 @@ int main()
 
             c = view.getCenter();
             half = view.getSize() / 2.f;
-            if (c.x < half.x)          c.x = half.x;
-            if (c.x > MAP_W - half.x)  c.x = MAP_W - half.x;
-            if (c.y < half.y)          c.y = half.y;
-            if (c.y > MAP_H - half.y)  c.y = MAP_H - half.y;
+            if (c.x < half.x * 0.5f)          c.x = half.x * 0.5f;
+            if (c.x > MAP_W - half.x * 0.5f)  c.x = MAP_W - half.x * 0.5f;
+            if (c.y < half.y * 0.5f)          c.y = half.y * 0.5f;
+            if (c.y > MAP_H - half.y * 0.5f)  c.y = MAP_H - half.y * 0.5f;
             view.setCenter(c);
 
             window.setView(view);

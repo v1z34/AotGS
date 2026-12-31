@@ -7,6 +7,124 @@
 
 class TileMap;
 
+// ─────────────────────────────────────────────────────────────
+//  Свечение героя: пульсирующее кольцо (видно на любом фоне)
+//  + аддитивное сияние-блум (шейдер от gl_FragCoord, фолбэк — круги).
+//  inline-функция: static-поля общие для всех единиц трансляции.
+// ─────────────────────────────────────────────────────────────
+inline void DrawHeroGlow(sf::RenderTarget& target, sf::Vector2f pos,
+                         float radius, sf::Color color)
+{
+    static sf::Clock glowClock;
+    static sf::Shader shader;
+    static int state = 0;              // 0 — не проверяли, 1 — шейдер, 2 — фолбэк
+
+    if (state == 0)
+    {
+        // GLSL без зависимости от текстурных координат: считаем расстояние
+        // от gl_FragCoord (пиксели экрана) до центра свечения.
+        static const char* SRC =
+            "uniform vec2 center;\n"
+            "uniform float radius_px;\n"
+            "uniform vec3 glow_color;\n"
+            "uniform float intensity;\n"
+            "void main()\n"
+            "{\n"
+            "    float r = distance(gl_FragCoord.xy, center) / radius_px;\n"
+            "    float a = clamp(1.0 - r, 0.0, 1.0);\n"
+            "    a = a * a * intensity;\n"
+            "    gl_FragColor = vec4(glow_color * a, 1.0);\n"
+            "}\n";
+        if (sf::Shader::isAvailable() && shader.loadFromMemory(SRC, sf::Shader::Fragment))
+            state = 1;
+        else
+            state = 2;
+    }
+
+    float t = glowClock.getElapsedTime().asSeconds();
+    float pulse = 0.5f + 0.5f * std::sin(t * 3.9f);   // 0..1, пульс ~1.6 сек
+    float k = 0.60f + 0.40f * pulse;
+
+    // ─── 1. Видимое кольцо под героем (обычный альфа-блендинг) ───
+    // Тёмная подложка гарантирует видимость и на ярких тайлах.
+    {
+        float ringR = 30.f + 3.f * pulse; // 30..33
+
+        sf::CircleShape dark(ringR + 3.f);
+        dark.setOrigin(ringR + 3.f, ringR + 3.f);
+        dark.setPosition(pos);
+        dark.setFillColor(sf::Color::Transparent);
+        dark.setOutlineColor(sf::Color(0, 0, 0, 190));
+        dark.setOutlineThickness(4.f);
+        target.draw(dark);
+
+        sf::CircleShape ring(ringR);
+        ring.setOrigin(ringR, ringR);
+        ring.setPosition(pos);
+        ring.setFillColor(sf::Color::Transparent);
+        ring.setOutlineColor(sf::Color(color.r, color.g, color.b, 235));
+        ring.setOutlineThickness(3.f);
+        target.draw(ring);
+
+        sf::CircleShape core(ringR * 0.72f);
+        core.setOrigin(ringR * 0.72f, ringR * 0.72f);
+        core.setPosition(pos);
+        core.setFillColor(sf::Color::Transparent);
+        core.setOutlineColor(sf::Color(255, 255, 255, (sf::Uint8)(70.f + 50.f * pulse)));
+        core.setOutlineThickness(1.5f);
+        target.draw(core);
+    }
+
+    // ─── 2. Аддитивное сияние (блум) ───
+    if (state == 1)
+    {
+        // Центр героя в пикселях экрана; в GL ось Y идёт снизу вверх
+        sf::Vector2i pix = target.mapCoordsToPixel(pos);
+        sf::Vector2u sz = target.getSize();
+        float cx = (float)pix.x + 0.5f;
+        float cy = (float)sz.y - (float)pix.y - 0.5f;
+
+        sf::Vector2i edge = target.mapCoordsToPixel(pos + sf::Vector2f(radius, 0.f));
+        float dx = (float)(edge.x - pix.x);
+        float rpx = (dx < 0.f) ? -dx : dx;
+        if (rpx < 8.f) rpx = 8.f;
+
+        shader.setUniform("center", sf::Glsl::Vec2(cx, cy));
+        shader.setUniform("radius_px", rpx);
+        shader.setUniform("glow_color", sf::Glsl::Vec3(
+            (float)color.r / 255.f, (float)color.g / 255.f, (float)color.b / 255.f));
+        shader.setUniform("intensity", k);
+
+        sf::VertexArray quad(sf::TriangleStrip, 4);
+        quad[0].position = sf::Vector2f(pos.x - radius, pos.y - radius);
+        quad[1].position = sf::Vector2f(pos.x + radius, pos.y - radius);
+        quad[2].position = sf::Vector2f(pos.x - radius, pos.y + radius);
+        quad[3].position = sf::Vector2f(pos.x + radius, pos.y + radius);
+
+        // Чистый аддитив: цвет уже промодулирован шейдером, альфу не трогаем
+        sf::RenderStates states;
+        states.shader = &shader;
+        states.blendMode = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::One);
+        target.draw(quad, states);
+    }
+    else
+    {
+        // Фолбэк без шейдеров: стопка аддитивных кругов — мягкое сияние
+        const float fracs[4]  = { 1.00f, 0.78f, 0.55f, 0.33f };
+        const float alphas[4]  = { 55.f,  45.f,  35.f,  25.f };
+        for (int i = 0; i < 4; ++i)
+        {
+            float rr = radius * fracs[i];
+            sf::CircleShape c(rr);
+            c.setOrigin(rr, rr);
+            c.setPosition(pos);
+            c.setFillColor(sf::Color(color.r, color.g, color.b,
+                                      (sf::Uint8)(alphas[i] * k)));
+            target.draw(c, sf::BlendAdd);
+        }
+    }
+}
+
 class Character
 {
 public:
@@ -34,6 +152,11 @@ public:
 
 	virtual void Heal(int amount) = 0;
     virtual void TakeDamage(int amount, DamageType type) = 0;
+
+	// ─── Награды за убийство ───
+	virtual int  GoldReward() const { return 0; } // жертва отдаёт убийце столько золота
+	virtual int  XPReward() const { return 0; }   // ...и столько опыта
+	virtual void CollectBounty(Character* victim) { (void)victim; } // убийца собирает награду
 
     virtual float PhysLifesteal() const = 0;
     virtual float MagicLifesteal() const = 0;
@@ -87,6 +210,15 @@ private:
     bool hasAura_;
     StatBonus auraBonus_;
     float auraRadius_;
+	int gold_;
+    std::vector<Item> inventory_;
+
+    // Последние рассчитанные атрибуты (для панели героя)
+    float lastStr_, lastAgi_, lastInt_;
+
+    // Временные бонусы от эликсиров (тикают в Update)
+    struct Buff { StatBonus bonus; float left; };
+    std::vector<Buff> buffs_;
 
 public:
     Hero(const HeroBlueprint& bp, sf::Vector2f pos, int ownerId)
@@ -109,7 +241,10 @@ public:
 		  hitFlash_(0.f),
 		  baseMoveSpeed_(bp.moveSpeed),
           combinedBonus_(), externalBonus_(),
-          hasAura_(false), auraBonus_(), auraRadius_(0.f)
+          hasAura_(false), auraBonus_(), auraRadius_(0.f),
+		  gold_(500), inventory_(),
+		  lastStr_(0.f), lastAgi_(0.f), lastInt_(0.f),
+		  buffs_()
     {
         abilities_ = bp.abilities;
         for (std::size_t i = 0; i < abilities_.size(); ++i)
@@ -151,6 +286,125 @@ public:
 
 	void TakeDamage(int amount) { TakeDamage(amount, DamageType::Physical); }
 
+	int Gold() const { return gold_; }
+    void AddGold(int v) { if (v > 0) gold_ += v; }
+    bool SpendGold(int v) { if (v < 0 || gold_ < v) return false; gold_ -= v; return true; }
+
+    // ─── Данные для панели героя ───
+    int   HP() const  { return health_.Current(); }
+    int   MaxHP() const { return health_.Max(); }
+    int   MP() const  { return mana_.Current(); }
+    int   MaxMP() const { return mana_.Max(); }
+    int   XP() const { return exp_.Current(); }
+    int   XPNext() const { return exp_.ForNext(); }
+    int   DamageMin() const { return attack_.DmgMin(); }
+    int   DamageMax() const { return attack_.DmgMax(); }
+    float AttackSpeedValue() const { return attack_.Speed(); }
+    float MoveSpeed() const { return moveSpeed_; }
+    float Str() const   { return lastStr_; }
+    float Agi() const   { return lastAgi_; }
+    float Intel() const { return lastInt_; }
+    sf::Color Color() const { return renderer_.BaseColor(); }
+
+    // Награда за убийство: герой собирает золото и опыт жертвы
+    int  GoldReward() const override { return 0; } // с героя награда не положена
+    void CollectBounty(Character* victim) override;
+    void AddExp(int xp);
+
+    // Временный бонус (эликсиры): добавляется к статам на duration секунд
+    void AddTimedBuff(const StatBonus& bonus, float duration)
+    {
+        Buff b; b.bonus = bonus; b.left = duration;
+        buffs_.push_back(b);
+    }
+
+    // Использовать расходник из инвентаря (по индексу)
+    bool UseItem(int idx);
+
+    // Влезет ли предмет в инвентарь (для проверки до оплаты в магазине)
+    bool CanAddItem(const Item& item, int maxSlots = 9) const
+    {
+        if (item.usable && item.maxCharges > 0)
+        {
+            for (std::size_t i = 0; i < inventory_.size(); ++i)
+                if (inventory_[i].id == item.id && inventory_[i].charges < inventory_[i].maxCharges)
+                    return true;
+        }
+        return (int)inventory_.size() < maxSlots;
+    }
+
+    const std::vector<Item>& Inventory() const { return inventory_; }
+
+    bool AddItem(const Item& item, int maxSlots = 9)
+    {
+        // если юзабельный — стакаем заряды в существующий
+        if (item.usable && item.maxCharges > 0)
+        {
+            for (std::size_t i = 0; i < inventory_.size(); ++i)
+            {
+                if (inventory_[i].id == item.id && inventory_[i].charges < inventory_[i].maxCharges)
+                {
+                    inventory_[i].charges += item.charges;
+                    if (inventory_[i].charges > inventory_[i].maxCharges)
+                        inventory_[i].charges = inventory_[i].maxCharges;
+                    return true;
+                }
+            }
+        }
+
+        if ((int)inventory_.size() >= maxSlots) return false;
+        inventory_.push_back(item);
+        return true;
+    }
+
+    bool RemoveItemById(int id)
+    {
+        for (std::size_t i = 0; i < inventory_.size(); ++i)
+        {
+            if (inventory_[i].id == id)
+            {
+                inventory_.erase(inventory_.begin() + i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    int CountItemById(int id) const
+    {
+        int c = 0;
+        for (std::size_t i = 0; i < inventory_.size(); ++i)
+            if (inventory_[i].id == id) ++c;
+        return c;
+    }
+
+    bool HasAllComponents(const Item& recipe) const
+    {
+        if (recipe.components.empty()) return false;
+        for (std::size_t i = 0; i < recipe.components.size(); ++i)
+            if (CountItemById(recipe.components[i]) == 0) return false;
+        return true;
+    }
+
+    // Попытка собрать сеты из имеющихся предметов
+    bool TryCombineRecipes(const std::vector<Item>& catalog)
+    {
+        for (std::size_t r = 0; r < catalog.size(); ++r)
+        {
+            const Item& rec = catalog[r];
+            if (!rec.IsRecipe()) continue;
+            if (!HasAllComponents(rec)) continue;
+
+            for (std::size_t c = 0; c < rec.components.size(); ++c)
+                RemoveItemById(rec.components[c]);
+
+            AddItem(rec);
+            RecalculateStats();
+            return true;
+        }
+        return false;
+    }
+
 	void TakeDamage(int amount, DamageType type) override
 	{
 	    if (health_.IsDead()) return;
@@ -164,7 +418,12 @@ public:
 	        : combinedBonus_.physResistPct;
 	
 	    if (type != DamageType::Pure)
-	        amount = (int)(amount * (1.f - resist * 0.01f));
+	    {
+	        float mult = 1.f - resist * 0.01f;
+	        if (type == DamageType::Physical)
+	            mult *= 1.f / (1.f + 0.06f * armor_); // классика: броня режет физ. урон
+	        amount = (int)(amount * mult);
+	    }
 	
 	    if (amount < 0) amount = 0;
 	
@@ -197,6 +456,7 @@ public:
 	    physics_.SetVelocity(sf::Vector2f(0.f, 0.f));
 	    follower_.Clear();
 	    effects_.Clear();
+	    buffs_.clear();
 	    health_.FullHeal();
 	    mana_.FullRestore();
 	    target_ = 0;
@@ -221,15 +481,24 @@ public:
         }
     }
 
-    void RecalculateStats()
+void RecalculateStats()
 {
     StatBonus total = externalBonus_;
     bool hasAura = false;
     StatBonus auraBonus;
     float auraRadius = 0.f;
 
+    // временные бонусы (эликсиры)
+    for (std::size_t i = 0; i < buffs_.size(); ++i)
+        total.Add(buffs_[i].bonus);
+
+	for (std::size_t i = 0; i < inventory_.size(); ++i)
+        if (!inventory_[i].Empty())
+            total.Add(inventory_[i].bonus);
+
     for (std::size_t i = 0; i < abilities_.size(); ++i)
     {
+
         const Ability& ab = abilities_[i];
         if (ab.type != AbilityType::Passive && ab.type != AbilityType::PassiveChance)
             continue;
@@ -258,6 +527,8 @@ public:
     str = (str + total.strFlat) * (1.f + total.strPct * 0.01f);
     agi = (agi + total.agiFlat) * (1.f + total.agiPct * 0.01f);
     intel = (intel + total.intFlat) * (1.f + total.intPct * 0.01f);
+
+    lastStr_ = str; lastAgi_ = agi; lastInt_ = intel; // для панели героя
 
     int oldMaxHp = health_.Max();
     int newMaxHp = (int)((baseHp_ + str * oh::HP_PER_STR + total.hpFlat)
@@ -338,7 +609,20 @@ public:
 	        physics_.Update(dt);
 	        return;
 	    }
-	
+
+	    // ─── Тикающие бонусы (эликсиры) ───
+	    if (!buffs_.empty())
+	    {
+	        bool expired = false;
+	        for (std::size_t i = 0; i < buffs_.size(); )
+	        {
+	            buffs_[i].left -= dt;
+	            if (buffs_[i].left <= 0.f) { buffs_.erase(buffs_.begin() + i); expired = true; }
+	            else ++i;
+	        }
+	        if (expired) RecalculateStats();
+	    }
+
 	    int hpGain = hpRegen_.Update(dt);
 	    if (hpGain > 0) health_.Heal(hpGain);
 	
@@ -393,6 +677,9 @@ public:
 				    else
 				    {
 				        target_->TakeDamage(dmg, DamageType::Physical);
+
+				        if (target_->IsDead())
+				            CollectBounty(target_);
 				
 				        if (combinedBonus_.lifestealPhysPct > 0.f)
 				            health_.Heal((int)(dmg * combinedBonus_.lifestealPhysPct * 0.01f));
@@ -427,6 +714,12 @@ public:
 	    else
 	        renderer_.ResetColor();
 	
+	// ─── Свечение героя (шейдер): золотой ореол, чтобы отличать от крипов ───
+	sf::Color glowColor = renderer_.BaseColor();
+	if (effects_.HasStun())       glowColor = sf::Color(170, 190, 210); // стан — ледяной
+	else if (effects_.HasSlow())  glowColor = sf::Color(140, 200, 255); // слоу — синий
+	DrawHeroGlow(target, physics_.Position(), 58.f, glowColor);
+
 	renderer_.Render(target, physics_.Position());
 
 	if (hitFlash_ > 0.f)
@@ -577,6 +870,9 @@ private:
     StatBonus auraBonus_;
     float auraRadius_;
 
+    // Награда за убийство этого крипа
+    int goldReward_, xpReward_;
+
 
 public:
     Unit(sf::Vector2f pos, sf::Color color, int ownerId, int level = 1)
@@ -592,7 +888,8 @@ public:
 		  meleeAnim_(0.f), projColor_(sf::Color(255, 200, 80)), hitFlash_(0.f),
 		  baseMoveSpeed_(150.f),
           combinedBonus_(), externalBonus_(),
-          hasAura_(false), auraBonus_(), auraRadius_(0.f)
+          hasAura_(false), auraBonus_(), auraRadius_(0.f),
+          goldReward_(30), xpReward_(45)
     {
         RecalculateStats();
         health_.FullHeal();
@@ -613,6 +910,10 @@ public:
 	void SetPosition(sf::Vector2f p) { physics_.SetPosition(p); }
 	const sf::String& Name() const { return name_; }
 	bool IsMoving() const { return follower_.IsMoving(); }
+
+	// Награда за убийство крипа
+	int  GoldReward() const override { return goldReward_; }
+	int  XPReward()  const override { return xpReward_; }
 
     void ApplyStun(float d) { effects_.AddStun(d); }
     bool IsStunned() const { return effects_.HasStun(); }
@@ -651,7 +952,12 @@ public:
 	        : combinedBonus_.physResistPct;
 	
 	    if (type != DamageType::Pure)
-	        amount = (int)(amount * (1.f - resist * 0.01f));
+	    {
+	        float mult = 1.f - resist * 0.01f;
+	        if (type == DamageType::Physical)
+	            mult *= 1.f / (1.f + 0.06f * armor_); // классика: броня режет физ. урон
+	        amount = (int)(amount * mult);
+	    }
 	
 	    if (amount < 0) amount = 0;
 	
@@ -717,7 +1023,7 @@ void RecalculateStats() override
                  * (1.f + total.moveSpeedPct * 0.01f);
 }
 
-void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float attackInterval, float attackRange, bool ranged, float moveSpeed, float projSpeed)
+void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float attackInterval, float attackRange, bool ranged, float moveSpeed, float projSpeed, int goldReward = 30, int xpReward = 45)
 {
     name_ = name;
     baseHp_ = hp; hpPerLevel_ = 0;
@@ -736,6 +1042,9 @@ void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float
     attack_.SetRanged(ranged);
     attack_.SetDamage(dmgMin, dmgMax);
     attack_.SetAttackSpeed(baseAttackSpeed_);
+
+    goldReward_ = goldReward;
+    xpReward_ = xpReward;
 	switch (ownerId_)
 	{
 	    case 2: projColor_ = sf::Color(200, 40, 40);   break; // тёмно-красный
@@ -947,6 +1256,46 @@ void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float
         }
 	}
 };
+
+inline void Hero::CollectBounty(Character* victim)
+{
+    if (victim == 0) return;
+    AddGold(victim->GoldReward());
+    AddExp(victim->XPReward());
+}
+
+inline void Hero::AddExp(int xp)
+{
+    if (xp <= 0) return;
+    exp_.AddExp(xp);
+    while (level_ < exp_.Level()) // Experience не выше 30 — см. Components.h
+        GainLevel();
+}
+
+inline bool Hero::UseItem(int idx)
+{
+    if (idx < 0 || idx >= (int)inventory_.size()) return false;
+    Item& it = inventory_[idx];
+    if (!it.usable || it.charges <= 0) return false;
+
+    bool dead = health_.IsDead();
+    if (dead && !it.revive) return false; // мёртвым можно только реаниматор
+
+    if (dead)
+        Respawn();
+    else
+    {
+        if (it.useHp > 0) health_.Heal(it.useHp);
+        if (it.useMp > 0) mana_.Add(it.useMp);
+        if (it.buffDuration > 0.f) AddTimedBuff(it.useBuff, it.buffDuration);
+    }
+
+    --it.charges;
+    if (it.charges <= 0)
+        inventory_.erase(inventory_.begin() + idx);
+    RecalculateStats();
+    return true;
+}
 
 inline bool Hero::TryCast(int abilityIdx, sf::Vector2f targetPos, Character* targetUnit)
 {

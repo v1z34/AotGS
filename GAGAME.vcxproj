@@ -21,6 +21,7 @@
   <ItemGroup>
     <ClCompile Include="AbilityFactory.cpp" />
     <ClCompile Include="GameUI.cpp" />
+    <ClCompile Include="ItemFactory.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PlayableMap.cpp" />
     <ClCompile Include="Projectile.cpp" />
@@ -29,11 +30,13 @@
   <ItemGroup>
     <ClInclude Include="Ability.h" />
     <ClInclude Include="AbilityFactory.h" />
+    <ClInclude Include="Characters .h" />
     <ClInclude Include="Characters.h" />
     <ClInclude Include="Components.h" />
     <ClInclude Include="GameUI.h" />
     <ClInclude Include="HeroBlueprint.h" />
     <ClInclude Include="HeroFactory.h" />
+    <ClInclude Include="ItemFactory.h" />
     <ClInclude Include="ObjectPool.h" />
     <ClInclude Include="OverHead.h" />
     <ClInclude Include="PassiveStats.h" />

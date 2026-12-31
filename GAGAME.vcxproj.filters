@@ -33,6 +33,9 @@
     <ClCompile Include="AbilityFactory.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ItemFactory.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="OverHead.h">
@@ -71,10 +74,16 @@
     <ClInclude Include="HeroFactory.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="ItemFactory.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="ObjectPool.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="PassiveStats.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Characters .h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

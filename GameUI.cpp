@@ -11,6 +11,53 @@ static sf::String SfInt(int v)
     return sf::String(buf);
 }
 
+// Помощник: добавить строку «+X ...» к тултипу по широкому формату
+static void AppendLine(sf::String& s, const wchar_t* fmt, float v)
+{
+    wchar_t buf[128];
+    swprintf(buf, 128, fmt, v);
+    if (!s.isEmpty()) s += L"\n";
+    s += sf::String(buf);
+}
+
+// Краткая сводка бонусов StatBonus для тултипов предметов
+static sf::String BonusSummary(const StatBonus& b)
+{
+    sf::String s;
+    if (b.strFlat != 0.f)          AppendLine(s, L"+%.0f к силе", b.strFlat);
+    if (b.agiFlat != 0.f)          AppendLine(s, L"+%.0f к ловкости", b.agiFlat);
+    if (b.intFlat != 0.f)          AppendLine(s, L"+%.0f к разуму", b.intFlat);
+    if (b.damageFlat != 0.f)       AppendLine(s, L"+%.0f к урону", b.damageFlat);
+    if (b.damagePct != 0.f)       AppendLine(s, L"+%.0f%% к урону", b.damagePct);
+    if (b.attackSpeedPct != 0.f)   AppendLine(s, L"+%.0f%% к скорости атаки", b.attackSpeedPct);
+    if (b.hpFlat != 0.f)           AppendLine(s, L"+%.0f к здоровью", b.hpFlat);
+    if (b.hpPct != 0.f)           AppendLine(s, L"+%.0f%% к здоровью", b.hpPct);
+    if (b.hpRegenFlat != 0.f)     AppendLine(s, L"+%.0f реген. HP/с", b.hpRegenFlat);
+    if (b.manaFlat != 0.f)         AppendLine(s, L"+%.0f к мане", b.manaFlat);
+    if (b.manaPct != 0.f)         AppendLine(s, L"+%.0f%% к мане", b.manaPct);
+    if (b.manaRegenFlat != 0.f)   AppendLine(s, L"+%.0f реген. маны/с", b.manaRegenFlat);
+    if (b.moveSpeedFlat != 0.f)   AppendLine(s, L"+%.0f к скорости", b.moveSpeedFlat);
+    if (b.moveSpeedPct != 0.f)    AppendLine(s, L"+%.0f%% к скорости", b.moveSpeedPct);
+    if (b.armorFlat != 0.f)       AppendLine(s, L"+%.0f к броне", b.armorFlat);
+    if (b.armorPct != 0.f)       AppendLine(s, L"+%.0f%% к броне", b.armorPct);
+    if (b.physResistPct != 0.f)   AppendLine(s, L"+%.0f%% физ. сопр.", b.physResistPct);
+    if (b.magicResistPct != 0.f)  AppendLine(s, L"+%.0f%% маг. сопр.", b.magicResistPct);
+    if (b.lifestealPhysPct != 0.f) AppendLine(s, L"+%.0f%% вампиризма", b.lifestealPhysPct);
+    if (b.dodgePct != 0.f)        AppendLine(s, L"+%.0f%% уклонения", b.dodgePct);
+    if (b.critChancePct != 0.f)   AppendLine(s, L"+%.0f%% шанса крит. удара", b.critChancePct);
+    if (b.critDamagePct != 0.f)   AppendLine(s, L"+%.0f%% урона крита", b.critDamagePct);
+    if (b.stunChancePct != 0.f)   AppendLine(s, L"+%.0f%% шанса оглушения", b.stunChancePct);
+    if (b.burnDps != 0.f)         AppendLine(s, L"%.0f урона горением/с", b.burnDps);
+    if (b.slowOnHitPct != 0.f)    AppendLine(s, L"+%.0f%% замедления от атак", b.slowOnHitPct);
+    return s;
+}
+
+void GameUI::ShowToast(const sf::String& text, float seconds)
+{
+    toastText_ = text;
+    if (toastLeft_ < seconds) toastLeft_ = seconds;
+}
+
 void GameUI::RenderFPS(sf::RenderWindow& window, float fps)
 {
     if (!hasFont_) return;
@@ -25,7 +72,11 @@ void GameUI::RenderFPS(sf::RenderWindow& window, float fps)
     t.setFillColor(sf::Color::White);
     t.setOutlineColor(sf::Color::Black);
     t.setOutlineThickness(1.f);
-    t.setPosition(8.f, 8.f);
+
+    // FPS в правом верхнем углу — левый верх теперь занят панелью героя
+    sf::FloatRect gb = t.getLocalBounds();
+    float winW = (float)window.getSize().x;
+    t.setPosition(winW - gb.width - 8.f, 8.f);
 
     window.draw(t);
 }
@@ -71,12 +122,91 @@ GameUI::GameUI()
       mousePx_(0.f, 0.f),
       hasFont_(false),
       pendingCast_(-1),
-      pendingItem_(-1)
+      pendingItem_(-1),
+	  shopOpen_(false),
+      shopCategory_(0),
+      hoveredShopItem_(-1),
+      pendingBuyId_(-1),
+      toastLeft_(0.f)
 {
     if (uiFont_.loadFromFile("Resources/Fonts/arialmt.ttf"))
         hasFont_ = true;
     else
         std::cout << "GameUI: не удалось загрузить шрифт arialmt.ttf\n";
+}
+
+void GameUI::SetShopCatalog(const std::vector<Item>& catalog)
+{
+    shopCatalog_ = catalog;
+}
+
+void GameUI::OpenShop()  { shopOpen_ = true; }
+void GameUI::CloseShop() { shopOpen_ = false; hoveredShopItem_ = -1; }
+
+int GameUI::ConsumeBuyRequest()
+{
+    int v = pendingBuyId_;
+    pendingBuyId_ = -1;
+    return v;
+}
+
+const Item* GameUI::FindCatalogItem(int id) const
+{
+    for (std::size_t i = 0; i < shopCatalog_.size(); ++i)
+        if (shopCatalog_[i].id == id) return &shopCatalog_[i];
+    return 0;
+}
+
+void GameUI::LayoutShop(sf::RenderWindow& window)
+{
+    shopRects_.clear();
+    shopTabRects_.clear();
+    shopSlotItemIds_.clear();
+    if (!shopOpen_) return;
+
+    sf::Vector2u ws = window.getSize();
+    float w = (float)ws.x;
+
+    const float panelW = 820.f;
+    const float px = (w - panelW) * 0.5f;
+    const float py = 48.f;          // отступ от таймера сверху
+
+    // Вкладки категорий
+    const float tabW = 180.f, tabH = 28.f, tabGap = 6.f;
+    for (int i = 0; i < 4; ++i)
+    {
+        shopTabRects_.push_back(sf::FloatRect(
+            px + (float)i * (tabW + tabGap), py, tabW, tabH));
+    }
+
+    // Сетка слотов 48x48 (4 ряда по 14 — влезает весь каталог)
+    const float slot = 48.f, gap = 6.f;
+    const int   cols = 14, rows = 4;
+    const float gridX = px;
+    const float gridY = py + tabH + 10.f;
+
+    int placed = 0;
+    for (std::size_t i = 0; i < shopCatalog_.size(); ++i)
+    {
+        const Item& it = shopCatalog_[i];
+        if (!it.shopItem && !it.IsRecipe()) continue;
+
+        int cat = (int)it.category;
+        if (it.IsRecipe()) cat = 3; // рецепты в "Прочее"
+        if (cat != shopCategory_) continue;
+
+        if (placed >= cols * rows) break;
+
+        int col = placed % cols;
+        int row = placed / cols;
+
+        sf::FloatRect r(gridX + col * (slot + gap),
+                        gridY + row * (slot + gap),
+                        slot, slot);
+        shopRects_.push_back(r);
+        shopSlotItemIds_.push_back(it.id);
+        ++placed;
+    }
 }
 
 void GameUI::Init(unsigned int abilityCount)
@@ -176,16 +306,58 @@ int GameUI::ItemAt(sf::Vector2f p) const
 void GameUI::Update(float dt, sf::RenderWindow& window)
 {
     (void)dt;
+    if (toastLeft_ > 0.f)
+    {
+        toastLeft_ -= dt;
+        if (toastLeft_ < 0.f) toastLeft_ = 0.f;
+    }
     Layout(window);
 
     sf::Vector2i mp = sf::Mouse::getPosition(window);
     mousePx_ = sf::Vector2f((float)mp.x, (float)mp.y);
     hoveredAbility_ = AbilityAt(mousePx_);
     hoveredItem_    = ItemAt(mousePx_);
+
+	LayoutShop(window);
+    hoveredShopItem_ = -1;
+    if (shopOpen_)
+    {
+        sf::Vector2f mp((float)mp.x, (float)mp.y);
+        for (std::size_t i = 0; i < shopRects_.size(); ++i)
+            if (shopRects_[i].contains(mp)) { hoveredShopItem_ = (int)i; break; }
+    }
 }
 
 bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
 {
+
+	if (shopOpen_)
+    {
+        sf::Vector2f p((float)mousePx.x, (float)mousePx.y);
+
+        // Вкладки
+        for (int i = 0; i < (int)shopTabRects_.size(); ++i)
+            if (shopTabRects_[i].contains(p)) { shopCategory_ = i; return true; }
+
+        // Слоты
+        for (std::size_t i = 0; i < shopRects_.size(); ++i)
+        {
+            if (shopRects_[i].contains(p))
+            {
+                const Item* it = FindCatalogItem(shopSlotItemIds_[i]);
+                if (it != 0 && it->shopItem)
+                    pendingBuyId_ = it->id;
+                else if (it != 0 && it->IsRecipe())
+                    ShowToast(L"Собирается из частей — купи части, сборка пройдёт сама");
+                return true;
+            }
+        }
+
+        // Клик мимо панели — закрыть
+        CloseShop();
+        return true;
+    }
+
     if (btn != sf::Mouse::Left) return false;
 
     sf::Vector2f p((float)mousePx.x, (float)mousePx.y);
@@ -387,6 +559,17 @@ void GameUI::RenderItemTooltip(sf::RenderWindow& window, int idx)
     txt += it.name;
     txt += L"\n";
     txt += it.description;
+
+    sf::String bs = BonusSummary(it.bonus);
+    if (!bs.isEmpty()) { txt += L"\n\n"; txt += bs; }
+
+    if (it.usable && it.maxCharges > 0)
+    {
+        wchar_t buf[64];
+        swprintf(buf, 64, L"\nЗаряды: %d/%d", it.charges, it.maxCharges);
+        txt += sf::String(buf);
+    }
+
     if (it.stack > 1)
     {
         txt += L"\n";
@@ -485,4 +668,328 @@ void GameUI::Render(sf::RenderWindow& window)
         RenderAbilityTooltip(window, hoveredAbility_);
     else if (hoveredItem_ >= 0 && !items_[hoveredItem_].Empty())
         RenderItemTooltip(window, hoveredItem_);
+
+	    if (shopOpen_) RenderShop(window);
+
+    // ─── Всплывающая подсказка (тост) ───
+    if (toastLeft_ > 0.f && hasFont_)
+    {
+        sf::Text t;
+        t.setFont(uiFont_);
+        t.setCharacterSize(18);
+        t.setString(toastText_);
+        t.setFillColor(sf::Color::White);
+        t.setOutlineColor(sf::Color::Black);
+        t.setOutlineThickness(1.f);
+        sf::FloatRect gb = t.getLocalBounds();
+        t.setOrigin(gb.left + gb.width * 0.5f, gb.top + gb.height * 0.5f);
+
+        float boxW = gb.width + 24.f, boxH = gb.height + 12.f;
+        float cx = (float)window.getSize().x * 0.5f;
+        float cy = 64.f;
+
+        sf::RectangleShape bg(sf::Vector2f(boxW, boxH));
+        bg.setPosition(cx - boxW * 0.5f, cy - boxH * 0.5f);
+        bg.setFillColor(sf::Color(20, 20, 30, 220));
+        bg.setOutlineColor(sf::Color(200, 180, 80));
+        bg.setOutlineThickness(1.f);
+        window.draw(bg);
+
+        t.setPosition(cx, cy);
+        window.draw(t);
+    }
+}
+
+void GameUI::RenderShop(sf::RenderWindow& window)
+{
+    sf::Vector2u ws = window.getSize();
+    float w = (float)ws.x;
+
+    const float panelW = 820.f;
+    const float px = (w - panelW) * 0.5f;
+    const float py = 48.f;
+    const float panelH = 28.f + 10.f + 4.f * (48.f + 6.f) + 12.f;
+
+    sf::RectangleShape bg(sf::Vector2f(panelW, panelH));
+    bg.setPosition(px, py);
+    bg.setFillColor(sf::Color(20, 20, 30, 230));
+    bg.setOutlineColor(sf::Color(200, 180, 80));
+    bg.setOutlineThickness(2.f);
+    window.draw(bg);
+
+    // Вкладки
+    const wchar_t* tabs[4] = { L"Сила", L"Разум", L"Ловкость", L"Прочее" };
+    for (int i = 0; i < (int)shopTabRects_.size(); ++i)
+    {
+        const sf::FloatRect& r = shopTabRects_[i];
+        sf::RectangleShape tab(sf::Vector2f(r.width, r.height));
+        tab.setPosition(r.left, r.top);
+        tab.setFillColor(i == shopCategory_ ? sf::Color(90, 80, 40)
+                                            : sf::Color(40, 40, 50));
+        window.draw(tab);
+
+        if (hasFont_)
+        {
+            sf::Text t;
+            t.setFont(uiFont_);
+            t.setCharacterSize(16);
+            t.setString(sf::String(tabs[i]));
+            t.setFillColor(sf::Color::White);
+            t.setPosition(r.left + 10.f, r.top + 4.f);
+            window.draw(t);
+        }
+    }
+
+    // Слоты
+    for (std::size_t i = 0; i < shopRects_.size(); ++i)
+    {
+        const sf::FloatRect& r = shopRects_[i];
+        const Item* it = FindCatalogItem(shopSlotItemIds_[i]);
+        if (it == 0) continue;
+
+        RenderSlot(window, r, it->iconLetter, it->iconColor,
+                   (int)i == hoveredShopItem_, 0.f, false, false);
+
+        // Цена мелко снизу
+        if (hasFont_ && it->price > 0)
+        {
+            sf::Text t;
+            t.setFont(uiFont_);
+            t.setCharacterSize(10);
+            t.setString(SfInt(it->price));
+            t.setFillColor(sf::Color(255, 230, 120));
+            t.setPosition(r.left + 3.f, r.top + r.height - 13.f);
+            window.draw(t);
+        }
+    }
+
+    // Тултип предмета в лавке
+    if (hoveredShopItem_ >= 0 && hoveredShopItem_ < (int)shopSlotItemIds_.size() && hasFont_)
+    {
+        const Item* it = FindCatalogItem(shopSlotItemIds_[hoveredShopItem_]);
+        if (it != 0)
+        {
+            sf::String txt;
+            txt += it->name;
+            txt += L"\n";
+            txt += it->description;
+
+            sf::String bs = BonusSummary(it->bonus);
+            if (!bs.isEmpty()) { txt += L"\n\n"; txt += bs; }
+
+            if (it->usable && it->maxCharges > 0)
+            {
+                wchar_t buf[64];
+                swprintf(buf, 64, L"\nЗаряды: %d", it->maxCharges);
+                txt += sf::String(buf);
+            }
+
+            if (it->IsRecipe())
+            {
+                txt += L"\n\nСостав: ";
+                for (std::size_t c = 0; c < it->components.size(); ++c)
+                {
+                    const Item* comp = FindCatalogItem(it->components[c]);
+                    if (comp != 0)
+                    {
+                        if (c > 0) txt += L", ";
+                        txt += comp->name;
+                    }
+                }
+            }
+
+            if (it->price > 0)
+            {
+                wchar_t buf[64];
+                swprintf(buf, 64, L"\nЦена: %d золота", it->price);
+                txt += sf::String(buf);
+            }
+            else if (it->IsRecipe())
+                txt += L"\nЦена: собирается из частей";
+
+            sf::Text t;
+            t.setFont(uiFont_);
+            t.setCharacterSize(14);
+            t.setString(txt);
+            t.setFillColor(sf::Color::White);
+
+            sf::FloatRect gb = t.getGlobalBounds();
+            float padX = 10.f, padY = 8.f;
+            float boxW = gb.width + 2.f * padX;
+            float boxH = gb.height + 2.f * padY;
+
+            const sf::FloatRect& r = shopRects_[hoveredShopItem_];
+            float boxX = r.left;
+            float boxY = r.top - boxH - 6.f;
+            if (boxY < 4.f) boxY = r.top + r.height + 6.f;
+            float winW = (float)window.getSize().x;
+            if (boxX + boxW > winW - 4.f) boxX = winW - boxW - 4.f;
+            if (boxX < 4.f) boxX = 4.f;
+
+            sf::RectangleShape bg(sf::Vector2f(boxW, boxH));
+            bg.setPosition(boxX, boxY);
+            bg.setFillColor(sf::Color(20, 20, 30, 235));
+            bg.setOutlineColor(sf::Color(200, 180, 80));
+            bg.setOutlineThickness(1.f);
+            window.draw(bg);
+
+            t.setPosition(boxX + padX, boxY + padY);
+            window.draw(t);
+        }
+    }
+}
+
+// ─── Панель героя: статы, опыт, золото ───
+static void DrawHeroBar(sf::RenderWindow& window, const sf::Font& font,
+                        float x, float y, float w, float h,
+                        float frac, const sf::Color& fill, const sf::String& label)
+{
+    sf::RectangleShape bg(sf::Vector2f(w, h));
+    bg.setPosition(x, y);
+    bg.setFillColor(sf::Color(25, 25, 30, 230));
+    bg.setOutlineColor(sf::Color::Black);
+    bg.setOutlineThickness(1.f);
+    window.draw(bg);
+
+    if (frac < 0.f) frac = 0.f;
+    if (frac > 1.f) frac = 1.f;
+    if (frac > 0.f)
+    {
+        sf::RectangleShape bar(sf::Vector2f(w * frac, h));
+        bar.setPosition(x, y);
+        bar.setFillColor(fill);
+        window.draw(bar);
+    }
+
+    sf::Text t;
+    t.setFont(font);
+    t.setCharacterSize((unsigned int)(h - 4.f));
+    t.setString(label);
+    t.setFillColor(sf::Color::White);
+    t.setOutlineColor(sf::Color::Black);
+    t.setOutlineThickness(1.f);
+    sf::FloatRect gb = t.getLocalBounds();
+    t.setOrigin(gb.left + gb.width * 0.5f, gb.top + gb.height * 0.5f);
+    t.setPosition(x + w * 0.5f, y + h * 0.5f);
+    window.draw(t);
+}
+
+static sf::String JoinInt(const wchar_t* prefix, int v)
+{
+    sf::String s = prefix;
+    s += SfInt(v);
+    return s;
+}
+
+static sf::String TwoInts(const wchar_t* prefix, int a, int b, const wchar_t* sep = L" / ")
+{
+    sf::String s = prefix;
+    s += SfInt(a);
+    s += sep;
+    s += SfInt(b);
+    return s;
+}
+
+void GameUI::RenderHeroPanel(sf::RenderWindow& window, const HeroPanelInfo& p)
+{
+    if (!hasFont_) return;
+
+    const float x = 10.f, y = 10.f;
+    const float w = 320.f, h = 168.f;
+
+    // фон
+    sf::RectangleShape bg(sf::Vector2f(w, h));
+    bg.setPosition(x, y);
+    bg.setFillColor(sf::Color(15, 15, 25, 215));
+    bg.setOutlineColor(sf::Color(200, 180, 80, 140));
+    bg.setOutlineThickness(1.f);
+    window.draw(bg);
+
+    // портрет — цвет героя с рамкой
+    sf::CircleShape portrait(26.f);
+    portrait.setOrigin(26.f, 26.f);
+    portrait.setPosition(x + 38.f, y + 40.f);
+    portrait.setFillColor(p.color);
+    portrait.setOutlineColor(sf::Color::Black);
+    portrait.setOutlineThickness(2.f);
+    window.draw(portrait);
+
+    // уровень на портрете
+    sf::Text lv;
+    lv.setFont(uiFont_);
+    lv.setCharacterSize(12);
+    lv.setString(JoinInt(L"", p.level));
+    lv.setFillColor(sf::Color::White);
+    lv.setOutlineColor(sf::Color::Black);
+    lv.setOutlineThickness(1.f);
+    sf::FloatRect lvgb = lv.getLocalBounds();
+    lv.setOrigin(lvgb.left + lvgb.width * 0.5f, lvgb.top + lvgb.height * 0.5f);
+    lv.setPosition(x + 38.f, y + 66.f);
+    window.draw(lv);
+
+    // имя
+    sf::Text nm;
+    nm.setFont(uiFont_);
+    nm.setCharacterSize(16);
+    sf::String nmStr = p.name;
+    nmStr += L"  [Ур. ";
+    nmStr += SfInt(p.level);
+    nmStr += L"]";
+    nm.setString(nmStr);
+    nm.setFillColor(sf::Color::White);
+    nm.setOutlineColor(sf::Color::Black);
+    nm.setOutlineThickness(1.f);
+    nm.setPosition(x + 74.f, y + 6.f);
+    window.draw(nm);
+
+    // HP / MP / XP
+    float barX = x + 74.f, barW = w - 86.f;
+    float hpFrac = (p.maxHp > 0) ? (float)p.hp / (float)p.maxHp : 0.f;
+    float mpFrac = (p.maxMp > 0) ? (float)p.mp / (float)p.maxMp : 0.f;
+    float xpFrac = (p.xpNext > 0) ? (float)p.xp / (float)p.xpNext : 0.f;
+
+    DrawHeroBar(window, uiFont_, barX, y + 30.f, barW, 14.f, hpFrac,
+                sf::Color(200, 55, 55), TwoInts(L"", p.hp, p.maxHp));
+    DrawHeroBar(window, uiFont_, barX, y + 48.f, barW, 14.f, mpFrac,
+                sf::Color(60, 120, 230), TwoInts(L"", p.mp, p.maxMp));
+    DrawHeroBar(window, uiFont_, barX, y + 66.f, barW, 10.f, xpFrac,
+                sf::Color(255, 215, 60), TwoInts(L"Опыт ", p.xp, p.xpNext));
+
+    // золото
+    sf::Text gd;
+    gd.setFont(uiFont_);
+    gd.setCharacterSize(14);
+    gd.setString(JoinInt(L"Золото: ", p.gold));
+    gd.setFillColor(sf::Color(255, 215, 80));
+    gd.setOutlineColor(sf::Color::Black);
+    gd.setOutlineThickness(1.f);
+    gd.setPosition(x + 12.f, y + 88.f);
+    window.draw(gd);
+
+    // атрибуты
+    wchar_t buf[160];
+    swprintf(buf, 160, L"Сила %.0f    Ловкость %.0f    Разум %.0f",
+             p.str, p.agi, p.intel);
+    sf::Text attrs;
+    attrs.setFont(uiFont_);
+    attrs.setCharacterSize(13);
+    attrs.setString(sf::String(buf));
+    attrs.setFillColor(sf::Color(220, 220, 230));
+    attrs.setOutlineColor(sf::Color::Black);
+    attrs.setOutlineThickness(1.f);
+    attrs.setPosition(x + 12.f, y + 114.f);
+    window.draw(attrs);
+
+    // боевые статы
+    swprintf(buf, 160, L"Урон %d\u2013%d    Броня %.1f    Скор. %.0f    Ск.атк. %.2f/с",
+             p.dmgMin, p.dmgMax, p.armor, p.moveSpeed, p.attackSpeed);
+    sf::Text combat;
+    combat.setFont(uiFont_);
+    combat.setCharacterSize(13);
+    combat.setString(sf::String(buf));
+    combat.setFillColor(sf::Color(220, 220, 230));
+    combat.setOutlineColor(sf::Color::Black);
+    combat.setOutlineThickness(1.f);
+    combat.setPosition(x + 12.f, y + 136.f);
+    window.draw(combat);
 }

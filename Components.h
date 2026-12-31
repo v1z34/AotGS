@@ -113,8 +113,9 @@ public:
 
     void AddExp(int amount)
     {
+        if (level_ >= 30) return; // потолок уровня
         exp_ += amount;
-        while (exp_ >= expForNext_)
+        while (exp_ >= expForNext_ && level_ < 30)
         {
             exp_ -= expForNext_;
             ++level_;
@@ -177,6 +178,7 @@ public:
 
     void SetColor(sf::Color c) { shape_.setFillColor(c); }
     void ResetColor()          { shape_.setFillColor(baseColor_); }
+    sf::Color BaseColor() const { return baseColor_; }   // цвет героя для свечения/панели
 
     void Render(sf::RenderTarget& target, sf::Vector2f pos)
     {
@@ -258,6 +260,9 @@ public:
     bool Ready() const { return timer_ <= 0.f; }
     float Range() const { return range_; }
     bool IsRanged() const { return ranged_; }
+    int   DmgMin() const { return dmgMin_; }
+    int   DmgMax() const { return dmgMax_; }
+    float Speed() const  { return attackSpeed_; }
     void StartCooldown() { timer_ = (attackSpeed_ > 0.01f) ? (1.f / attackSpeed_) : 1.f; }
 	void SetRange(float r) { range_ = r; }
 	void SetRanged(bool r) { ranged_ = r; }

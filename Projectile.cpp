@@ -68,6 +68,10 @@ void Projectile::Update(float dt)
     {
         target_->TakeDamage(damage_, type_);
 
+        // Награда убийце, если жертва пала от этого выстрела
+        if (target_->IsDead() && owner_ != 0)
+            owner_->CollectBounty(target_);
+
         if (stunDuration_ > 0.f)
             target_->ApplyStun(stunDuration_);
 

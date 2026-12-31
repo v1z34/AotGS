@@ -105,14 +105,54 @@ public:
     }
 };
 
+enum class ItemCategory
+{
+    Strength,   // силачи / танки
+    Intellect,  // разум / маг. урон
+    Agility,    // ловкачи / физ. урон / криты
+    Other       // расходники, сборные, разное
+};
+
 class Item
 {
 public:
-    Item() : iconLetter('?'), iconColor(sf::Color(128, 128, 128)), stack(0) {}
+    Item()
+        : id(-1),
+          iconLetter('?'), iconColor(sf::Color(128, 128, 128)),
+          stack(0), price(0),
+          charges(0), maxCharges(0),
+          category(ItemCategory::Other),
+          usable(false), passive(false), shopItem(false),
+          bonus(),
+          useHp(0), useMp(0), revive(false),
+          useBuff(), buffDuration(0.f)
+    {}
+
+    int        id;
     sf::String name;
     sf::String description;
-    char iconLetter;
-    sf::Color iconColor;
-    int stack;
+    char       iconLetter;
+    sf::Color  iconColor;
+    int        stack;
+
+    int        price;
+    int        charges;
+    int        maxCharges;
+    ItemCategory category;
+    bool       usable;     // кликабельный (юзабельный, с зарядами)
+    bool       passive;    // всегда действует, не кликается
+    bool       shopItem;   // продаётся в магазине
+    StatBonus  bonus;      // бонусы, пока предмет в инвентаре
+
+    // ─── Эффекты расходников (при использовании) ───
+    int        useHp;          // сколько HP восстановит
+    int        useMp;          // сколько маны восстановит
+    bool       revive;         // возрождает павшего героя
+    StatBonus  useBuff;        // временный бонус при использовании
+    float      buffDuration;   // длительность временного бонуса (сек)
+
+    std::vector<int> components; // id ингредиентов для сборки (пусто — обычный)
+
     bool Empty() const { return name.isEmpty(); }
+    bool IsRecipe() const { return !components.empty(); }
 };

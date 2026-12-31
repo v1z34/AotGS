@@ -87,5 +87,9 @@ private:
 	float         pendingRange_;     // для отрисовки радиуса
 
 	float burnTick_;
+	bool heroNearShop_;
+	std::vector<Item> itemCatalog_;
 
+	sf::Vector2f shopPos_;      // где стоит лавка торговца
+	float        shopRadius_;  // радиус, в пределах которого можно покупать
 };
