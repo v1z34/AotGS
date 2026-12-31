@@ -36,6 +36,12 @@
     <ClCompile Include="ItemFactory.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+<<<<<<< HEAD
+=======
+    <ClCompile Include="ResourceManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+>>>>>>> 9d29209 (Добавлен загрузчик-менеджер ресурсов.)
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="OverHead.h">
@@ -83,7 +89,11 @@
     <ClInclude Include="PassiveStats.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+<<<<<<< HEAD
     <ClInclude Include="Characters .h">
+=======
+    <ClInclude Include="ResourceManager.h">
+>>>>>>> 9d29209 (Добавлен загрузчик-менеджер ресурсов.)
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

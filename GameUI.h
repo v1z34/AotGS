@@ -28,6 +28,8 @@ class GameUI
 public:
     GameUI();
 
+	void SetFont(const sf::Font& font);
+
 	void RenderTimer(sf::RenderWindow& window, float seconds);
 	void RenderFPS(sf::RenderWindow& window, float fps);
 
