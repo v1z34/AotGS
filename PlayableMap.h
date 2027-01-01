@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "TileMap.h"
+#include "HeroesList.h"
 #include "Player.h"
 #include "Projectile.h"
 #include "GameUI.h"
@@ -92,4 +93,28 @@ private:
 
 	sf::Vector2f shopPos_;      // где стоит лавка торговца
 	float        shopRadius_;  // радиус, в пределах которого можно покупать
+
+	// ─── Экран выбора героя на старте ───
+	bool heroPickDone_;               // герой куплен — играем
+	std::vector<HeroBlueprint> heroCatalog_; // каталог героев из карты WC3
+	int  heroPrice_;                  // цена героя
+
+	// ─── Золотая сфера (центр карты) ───
+	sf::Vector2f spherePos_;
+	float        sphereRadius_;      // радиус подбора
+	bool         sphereWasHeld_;     // для тоста при первом подборе
+
+	// ─── Фонтаны лечения ───
+	sf::Vector2f fountainPlayer_, fountainEnemy_;
+	float        fountainRadius_;
+	float        fountainTick_;
+
+	// ─── Лесные крипы (нейтральные лагеря) ───
+	struct JungleCamp { sf::Vector2f pos; float respawnIn_; };
+	std::vector<JungleCamp> jungleCamps_;
+	Player neutralTeam_;              // владелец лесных крипов (id 11)
+
+	void SpawnJungleCamp(JungleCamp& camp);
+	void UpdateFountains(float dt);
+	void UpdateSphere();
 };

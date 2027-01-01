@@ -20,7 +20,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="AbilityFactory.cpp" />
+    <ClCompile Include="DataList.cpp" />
     <ClCompile Include="GameUI.cpp" />
+    <ClCompile Include="HeroesList.cpp" />
     <ClCompile Include="ItemFactory.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="PlayableMap.cpp" />
@@ -34,8 +36,10 @@
     <ClInclude Include="Characters .h" />
     <ClInclude Include="Characters.h" />
     <ClInclude Include="Components.h" />
+    <ClInclude Include="DataList.h" />
     <ClInclude Include="GameUI.h" />
     <ClInclude Include="HeroBlueprint.h" />
+    <ClInclude Include="HeroesList.h" />
     <ClInclude Include="HeroFactory.h" />
     <ClInclude Include="ItemFactory.h" />
     <ClInclude Include="ObjectPool.h" />

@@ -1,6 +1,7 @@
 ﻿#include "PlayableMap.h"
 #include "HeroFactory.h"
 #include "ItemFactory.h"
+#include "DataList.h"
 #include <algorithm>
 
 PlayableMap::PlayableMap()
@@ -31,7 +32,18 @@ PlayableMap::PlayableMap()
       burnTick_(0.f),
       heroNearShop_(false),
       shopPos_(0.f, 0.f),
-      shopRadius_(350.f)
+      shopRadius_(350.f),
+      heroPickDone_(false),
+      heroPrice_(250),
+      spherePos_(0.f, 0.f),
+      sphereRadius_(130.f),
+      sphereWasHeld_(false),
+      fountainPlayer_(0.f, 0.f),
+      fountainEnemy_(0.f, 0.f),
+      fountainRadius_(220.f),
+      fountainTick_(0.f),
+      jungleCamps_(),
+      neutralTeam_(11)
 
 {
     for (int y = 1; y < 127; ++y)
@@ -88,9 +100,32 @@ PlayableMap::PlayableMap()
             for (int cx = 0; cx < 2; ++cx)
                 map_.SetWalkable(colX[c] + cx, colY[c] + cy, false);
 
-	HeroBlueprint bp = HeroFactory::MakePyzhunets();
 	shopPos_ = map_.TileToWorldCenter(sf::Vector2i(15, 62)); // лавка торговца у базы (левее спавна, не под героем)
-	Hero& hero = localPlayer_.CreateHero(bp, map_.TileToWorldCenter(sf::Vector2i(18, 62)));
+	spherePos_ = map_.TileToWorldCenter(sf::Vector2i(63, 63)); // Золотая сфера в центре карты
+	fountainPlayer_ = map_.TileToWorldCenter(sf::Vector2i(15, 66)); // фонтан у базы игрока
+	fountainEnemy_  = map_.TileToWorldCenter(sf::Vector2i(27, 64)); // фонтан у базы врага
+
+	// Каталог героев — из редактора объектов карты WC3 (31 герой)
+	{
+	    const std::vector<HeroesListEntry>& list = HeroesList::All();
+	    heroCatalog_.reserve(list.size());
+	    for (std::size_t i = 0; i < list.size(); ++i)
+	        heroCatalog_.push_back(HeroFactory::MakeFromHeroesList(list[i], localPlayer_.Id(), heroPrice_));
+	}
+
+	// Лесные лагеря (нейтралы, id 11): по 3 крипа в лесу каждого квадранта
+	const int jx[4] = { 40, 87, 40, 87 };
+	const int jy[4] = { 40, 40, 87, 87 };
+	for (int i = 0; i < 4; ++i)
+	{
+	    JungleCamp c;
+	    c.pos = map_.TileToWorldCenter(sf::Vector2i(jx[i], jy[i]));
+	    c.respawnIn_ = 0.f;
+	    jungleCamps_.push_back(c);
+	    SpawnJungleCamp(jungleCamps_[i]);
+	}
+
+	// Герой не создаётся: сначала экран покупки (клавиши обрабатываются в Update)
 
     localPlayer_.CreateUnit(
         map_.TileToWorldCenter(sf::Vector2i(18, 58)),
@@ -108,15 +143,30 @@ PlayableMap::PlayableMap()
     map_.TileToWorldCenter(sf::Vector2i(24, 66)),
     sf::Color(210, 90, 70), 2);
 
-    selected_ = &hero;
-    ui_.Init((unsigned int)hero.AbilityCount());
-    ui_.SetAbilities(hero.Abilities());
-
 	itemCatalog_ = ItemFactory::MakeCatalog();
 	ui_.SetShopCatalog(itemCatalog_);
 
-    // Инвентарь в UI — реальный инвентарь героя
-    ui_.SetItems(hero.Inventory());
+	// Карточки героев для экрана покупки (описания — из карты WC3)
+	{
+	    std::vector<HeroCardInfo> cards;
+	    const std::vector<HeroesListEntry>& list = HeroesList::All();
+	    for (std::size_t i = 0; i < list.size(); ++i)
+	    {
+	        HeroCardInfo c;
+	        c.name = list[i].name;
+	        c.desc = list[i].desc;
+	        c.primary = (list[i].primary == HeroesListPrimary::Strength) ? sf::String(L"Сила")
+	                   : (list[i].primary == HeroesListPrimary::Intelligence) ? sf::String(L"Разум")
+	                   : sf::String(L"Ловкость");
+	        c.str = list[i].str;  c.agi = list[i].agi;  c.intel = list[i].intel;
+	        c.attackRange = list[i].attackRange;
+	        c.ranged = list[i].ranged;
+	        c.price = heroPrice_;
+	        c.color = oh::TeamColor(localPlayer_.Id());
+	        cards.push_back(c);
+	    }
+	    ui_.SetHeroCards(cards);
+	}
 
 }
 
@@ -133,10 +183,10 @@ void PlayableMap::SpawnCreeps()
     };
 
     Camp camps[4] = {
-        { &redTeam_,    34, 34, 64, 64, sf::Color(220, 70, 70),  L"Коготун", L"Джумбо" },
-        { &greenTeam_,  93, 34, 64, 64, sf::Color(80, 200, 90),  L"Зиферд",  L"Галтус" },
-        { &blueTeam_,   34, 93, 64, 64, sf::Color(80, 130, 230), L"Скелар",  L"Падший" },
-        { &yellowTeam_, 93, 93, 64, 64, sf::Color(235, 200, 70), L"Марбок",  L"Шотран" }
+        { &redTeam_,    34, 34, 64, 64, oh::TeamColor(2), L"Коготун", L"Джумбо" },
+        { &greenTeam_,  93, 34, 64, 64, oh::TeamColor(6), L"Зиферд",  L"Галтус" },
+        { &blueTeam_,   34, 93, 64, 64, oh::TeamColor(9), L"Скелар",  L"Падший" },
+        { &yellowTeam_, 93, 93, 64, 64, oh::TeamColor(4), L"Марбок",  L"Шотран" }
     };
 
     for (int i = 0; i < 4; ++i)
@@ -162,9 +212,16 @@ void PlayableMap::SpawnCreeps()
             sf::Vector2i tile = map_.FindNearestWalkable(map_.WorldToTile(meleePos[m]));
             sf::Vector2f pos = map_.TileToWorldCenter(tile);
 
+            // Крип из ростера карты WC3 (по HP-тиру волны), фолбэк — старый
+            const DataListCreep* entry = DataList::PickCreep(120, 340);
+            sf::String meleeName = entry ? sf::String(entry->name) : sf::String(c.meleeName);
+            int hp   = entry ? entry->hp : 400;
+            int dMin = entry ? entry->dmgMin * 3 : 17;   // WC3-кости скейлим под игру
+            int dMax = entry ? entry->dmgMax * 3 : 21;
+
             Unit& u = c.team->CreateCreep(
-                pos, c.color, sf::String(c.meleeName),
-                400, 17, 21, 1.8f, 90.f, false, 280.f, 0.f,
+                pos, c.color, meleeName,
+                hp, dMin, dMax, 1.8f, 90.f, false, 280.f, 0.f,
                 30, 45);   // награда: золото, опыт
 
             std::vector<sf::Vector2i> tp = map_.FindPath(
@@ -186,9 +243,15 @@ void PlayableMap::SpawnCreeps()
         rangedColor.g = (sf::Uint8)std::min(255, (int)rangedColor.g + 40);
         rangedColor.b = (sf::Uint8)std::min(255, (int)rangedColor.b + 40);
 
+        const DataListCreep* entryR = DataList::PickCreep(100, 220);
+        sf::String rangedName = entryR ? sf::String(entryR->name) : sf::String(c.rangedName);
+        int rhp   = entryR ? entryR->hp : 250;
+        int rdMin = entryR ? entryR->dmgMin * 3 : 25;
+        int rdMax = entryR ? entryR->dmgMax * 3 : 31;
+
         Unit& ru = c.team->CreateCreep(
-            rPos, rangedColor, sf::String(c.rangedName),
-            250, 25, 31, 2.0f, 500.f, true, 280.f, 750.f,
+            rPos, rangedColor, rangedName,
+            rhp, rdMin, rdMax, 2.0f, 500.f, true, 280.f, 750.f,
             45, 65);  // дальний крип богаче
 
         std::vector<sf::Vector2i> rtp = map_.FindPath(
@@ -199,6 +262,73 @@ void PlayableMap::SpawnCreeps()
             if (!sm.empty()) { sm[0] = rPos; ru.SetPath(sm); }
         }
     }
+}
+
+// ─── Лесной лагерь: 3 нейтральных крипа из ростера WC3 ───
+void PlayableMap::SpawnJungleCamp(JungleCamp& camp)
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        const DataListCreep* entry = DataList::PickCreep(350, 900);
+        if (entry == 0) entry = DataList::PickCreep(120, 340);
+        if (entry == 0) continue;
+
+        sf::Vector2f off(60.f * (i - 1), 70.f * (i % 2 == 0 ? 1 : -1));
+        sf::Vector2i tile = map_.FindNearestWalkable(
+            map_.WorldToTile(camp.pos + off));
+
+        Unit& u = neutralTeam_.CreateCreep(
+            map_.TileToWorldCenter(tile), oh::TeamColor(11),
+            sf::String(entry->name),
+            entry->hp, entry->dmgMin * 4, entry->dmgMax * 4, 1.6f, 100.f, false, 220.f, 0.f,
+            45, 70);   // лесные крипы богаче
+        (void)u; // лагерь стоит на месте — путь не задаём
+    }
+    camp.respawnIn_ = 60.f;
+}
+
+// ─── Фонтаны: лечение своих в радиусе ───
+void PlayableMap::UpdateFountains(float dt)
+{
+    fountainTick_ += dt;
+    if (fountainTick_ < 0.5f) return;
+    fountainTick_ = 0.f;
+
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+    {
+        Character* c = frameChars_[i];
+        if (c->IsDead()) continue;
+
+        const sf::Vector2f& fp = (c->OwnerId() == enemyPlayer_.Id()) ? fountainEnemy_ : fountainPlayer_;
+        if (oh::Length(c->Position() - fp) > fountainRadius_) continue;
+
+        // +1.5% макс. HP и маны каждые 0.5 сек (3% в секунду);
+        // точная доля от максимума доступна герою, юнитам — фикс-хил
+        Hero* h = dynamic_cast<Hero*>(c);
+        if (h != 0)
+        {
+            h->Heal((int)(h->MaxHP() * 0.015f));
+            h->RestoreMana((int)(h->MaxMP() * 0.015f));
+        }
+        else
+        {
+            c->Heal(12); // юнитам — фикс-хил
+        }
+    }
+}
+
+// ─── Золотая сфера: баф держащему герою ───
+void PlayableMap::UpdateSphere()
+{
+    Hero* h = localPlayer_.GetHero();
+    if (h == 0 || h->IsDead()) { if (h != 0) h->SetSphere(false); return; }
+
+    bool holding = oh::Length(h->Position() - spherePos_) <= sphereRadius_;
+    h->SetSphere(holding);
+
+    if (holding && !sphereWasHeld_)
+        ui_.ShowToast(L"Золотая сфера: вампиризм +15%, скорость -7%");
+    sphereWasHeld_ = holding;
 }
 
 void PlayableMap::ResolveCollisions(const std::vector<Character*>& all)
@@ -259,13 +389,14 @@ std::vector<Character*> PlayableMap::AllCharacters()
     Hero* h = localPlayer_.GetHero();
     if (h != 0) list.push_back(h);
 
-    Player* teams[6] = {
+    Player* teams[7] = {
         &localPlayer_, &enemyPlayer_,
         &redTeam_, &greenTeam_,
-        &yellowTeam_, &blueTeam_
+        &yellowTeam_, &blueTeam_,
+        &neutralTeam_
     };
 
-    for (int t = 0; t < 6; ++t)
+    for (int t = 0; t < 7; ++t)
     {
         std::vector<std::unique_ptr<Unit> >& u = teams[t]->Units();
         for (std::size_t i = 0; i < u.size(); ++i)
@@ -515,6 +646,34 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
         else if (e.type == sf::Event::MouseButtonPressed)
         {
             sf::Vector2i mp(e.mouseButton.x, e.mouseButton.y);
+
+            // ─── Экран выбора героя: покупка на старте ───
+            if (!heroPickDone_)
+            {
+                if (e.mouseButton.button == sf::Mouse::Left)
+                {
+                    int card = ui_.HeroPickAt(mp);
+                    if (card >= 0 && card < (int)heroCatalog_.size())
+                    {
+                        // один герой на игрока: создаём и списываем цену
+                        Hero& hero = localPlayer_.CreateHero(
+                            heroCatalog_[card],
+                            map_.TileToWorldCenter(sf::Vector2i(18, 62)));
+                        hero.SpendGold(heroPrice_);   // стартовые 500 - 250
+                        heroPickDone_ = true;
+                        selected_ = &hero;
+                        ui_.Init((unsigned int)hero.AbilityCount());
+                        ui_.SetAbilities(hero.Abilities());
+                        ui_.SetItems(hero.Inventory());
+
+                        sf::String msg = L"Герой куплен: ";
+                        msg += hero.Name();
+                        ui_.ShowToast(msg, 3.f);
+                    }
+                }
+                continue;   // пока герой не куплен — остальной ввод не нужен
+            }
+
             if (ui_.TryClick(mp, e.mouseButton.button)) continue;
             if (HandleMinimapClick(mp, e.mouseButton.button, window)) continue;
 
@@ -591,8 +750,40 @@ void PlayableMap::Update(float dt, sf::RenderWindow& window)
 
     CleanupDeadUnits();
 
-    // ─── Один список персонажей на весь кадр ───
+    // ─── Пересборка списка ДО использования: Cleanup удаляет юнитов,
+    //     прошлый frameChars_ уже держит висячие указатели ───
     frameChars_ = AllCharacters();
+
+    // ─── Фонтаны, сфера, респавн лесных лагерей ───
+    if (heroPickDone_)
+    {
+        UpdateSphere();
+        UpdateFountains(dt);
+    }
+
+    for (std::size_t i = 0; i < jungleCamps_.size(); ++i)
+    {
+        JungleCamp& camp = jungleCamps_[i];
+        bool alive = false;
+        std::vector<std::unique_ptr<Unit> >& us = neutralTeam_.Units();
+        for (std::size_t u = 0; u < us.size(); ++u)
+        {
+            if (!us[u]->IsDead() && oh::Length(us[u]->Position() - camp.pos) < 320.f)
+            {
+                alive = true;
+                break;
+            }
+        }
+        if (alive) camp.respawnIn_ = 60.f;          // лагерь жив — таймер взводится
+        else
+        {
+            camp.respawnIn_ -= dt;                   // выбит — тикает респавн
+            if (camp.respawnIn_ <= 0.f)
+                SpawnJungleCamp(camp);
+        }
+    }
+
+    // (frameChars_ пересобран выше — сразу после CleanupDeadUnits)
 
     // ─── Обработка заявки на каст ───
     int castIdx = ui_.ConsumeCastRequest();
@@ -782,14 +973,15 @@ void PlayableMap::RefreshUI(sf::RenderWindow& window)
 
 void PlayableMap::CleanupDeadUnits()
 {
-    Player* teams[6] = {
+    Player* teams[7] = {
         &localPlayer_, &enemyPlayer_,
         &redTeam_, &greenTeam_,
-        &yellowTeam_, &blueTeam_
+        &yellowTeam_, &blueTeam_,
+        &neutralTeam_
     };
 
     std::vector<Unit*> toRemove;
-    for (int t = 0; t < 6; ++t)
+    for (int t = 0; t < 7; ++t)
     {
         std::vector<std::unique_ptr<Unit> >& us = teams[t]->Units();
         for (std::size_t i = 0; i < us.size(); ++i)
@@ -848,7 +1040,7 @@ void PlayableMap::CleanupDeadUnits()
     }
 
     // Удаляем самих крипов из векторов
-    for (int t = 0; t < 6; ++t)
+    for (int t = 0; t < 7; ++t)
     {
         std::vector<std::unique_ptr<Unit> >& us = teams[t]->Units();
         for (std::size_t i = 0; i < us.size(); )
@@ -975,6 +1167,87 @@ void PlayableMap::Render(sf::RenderWindow& window)
 {
     map_.Render(window);
 
+    // ─── Золотая сфера в центре карты ───
+    {
+        // зона подбора
+        sf::CircleShape zone(sphereRadius_);
+        zone.setOrigin(sphereRadius_, sphereRadius_);
+        zone.setPosition(spherePos_);
+        zone.setFillColor(sf::Color(255, 210, 60, 20));
+        zone.setOutlineColor(sf::Color(255, 210, 60, 120));
+        zone.setOutlineThickness(2.f);
+        window.draw(zone);
+
+        // пульсирующее золотое свечение (шейдер DrawHeroGlow)
+        float pulse = 0.5f + 0.5f * std::sin(elapsedTime_ * 2.2f);
+        sf::Color gold(255, 200 + (sf::Uint8)(40 * pulse), 40);
+        DrawHeroGlow(window, spherePos_, 54.f, gold);
+
+        // ядро сферы
+        sf::CircleShape orb(22.f);
+        orb.setOrigin(22.f, 22.f);
+        orb.setPosition(spherePos_);
+        orb.setFillColor(sf::Color(255, 225, 90));
+        orb.setOutlineColor(sf::Color(120, 90, 20));
+        orb.setOutlineThickness(3.f);
+        window.draw(orb);
+
+        // блик
+        sf::CircleShape glint(7.f);
+        glint.setOrigin(7.f, 7.f);
+        glint.setPosition(spherePos_ + sf::Vector2f(-7.f, -8.f));
+        glint.setFillColor(sf::Color(255, 255, 220, 220));
+        window.draw(glint);
+    }
+
+    // ─── Фонтаны лечения ───
+    {
+        const sf::Vector2f* fountains[2] = { &fountainPlayer_, &fountainEnemy_ };
+        for (int i = 0; i < 2; ++i)
+        {
+            const sf::Vector2f& fp = *fountains[i];
+
+            sf::CircleShape zone(fountainRadius_);
+            zone.setOrigin(fountainRadius_, fountainRadius_);
+            zone.setPosition(fp);
+            zone.setFillColor(sf::Color(90, 200, 255, 18));
+            zone.setOutlineColor(sf::Color(90, 200, 255, 110));
+            zone.setOutlineThickness(2.f);
+            window.draw(zone);
+
+            // расходящиеся кольца
+            for (int k = 0; k < 3; ++k)
+            {
+                float ph = elapsedTime_ * 0.5f + (float)k / 3.f;
+                ph -= std::floor(ph);
+                float rr = 30.f + ph * (fountainRadius_ - 34.f);
+                sf::Uint8 a = (sf::Uint8)(140 * (1.f - ph));
+                sf::CircleShape ring(rr);
+                ring.setOrigin(rr, rr);
+                ring.setPosition(fp);
+                ring.setFillColor(sf::Color::Transparent);
+                ring.setOutlineColor(sf::Color(140, 220, 255, a));
+                ring.setOutlineThickness(2.f);
+                window.draw(ring);
+            }
+
+            // чаша фонтана
+            sf::CircleShape bowl(38.f);
+            bowl.setOrigin(38.f, 38.f);
+            bowl.setPosition(fp);
+            bowl.setFillColor(sf::Color(60, 140, 200));
+            bowl.setOutlineColor(sf::Color(20, 60, 100));
+            bowl.setOutlineThickness(3.f);
+            window.draw(bowl);
+
+            sf::CircleShape water(30.f);
+            water.setOrigin(30.f, 30.f);
+            water.setPosition(fp);
+            water.setFillColor(sf::Color(120, 210, 255));
+            window.draw(water);
+        }
+    }
+
     // ─── Лавка торговца у базы ───
     {
         sf::CircleShape zone(shopRadius_);
@@ -1014,6 +1287,21 @@ void PlayableMap::Render(sf::RenderWindow& window)
     }
 
     sf::View worldView = window.getView();
+
+    // ─── Командные кольца «свой/чужой» под каждым персонажем ───
+    for (std::size_t i = 0; i < frameChars_.size(); ++i)
+    {
+        Character* c = frameChars_[i];
+        if (c->IsDead()) continue;
+        if (!IsInView(worldView, c->Position(), 64.f)) continue;
+
+        bool ally = (c->OwnerId() == localPlayer_.Id());
+        bool hero = (localPlayer_.GetHero() != 0 && c == localPlayer_.GetHero());
+
+        if (!hero)   // у героя уже есть большое свечение DrawHeroGlow
+            DrawTeamRing(window, c->Position(), 28.f,
+                         oh::TeamColor(c->OwnerId()), ally);
+    }
 
     for (std::size_t i = 0; i < frameChars_.size(); ++i)
     {
@@ -1069,6 +1357,10 @@ void PlayableMap::Render(sf::RenderWindow& window)
     if (!minimapBuilt_) RebuildMinimapTexture();
     RenderMinimap(window, worldView);
     ui_.Render(window);
+
+    // Экран выбора героя (поверх всего)
+    if (!heroPickDone_)
+        ui_.RenderHeroPick(window);
 
     // ─── Панель героя: статы, опыт, золото ───
     Hero* heroPtr = localPlayer_.GetHero();

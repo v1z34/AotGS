@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Ability.h"
 
 enum class PrimaryAttribute
@@ -25,6 +25,7 @@ struct HeroBlueprint
     bool  attackRanged;
 
     std::vector<Ability> abilities;
+    int price;   // стоимость покупки на старте (экран выбора героя)
 
     HeroBlueprint()
         : primary(PrimaryAttribute::Agility),
@@ -35,6 +36,7 @@ struct HeroBlueprint
           baseArmor(0.f), baseAttackSpeed(1.f),
           moveSpeed(200.f), attackRange(100.f),
           damageMin(25), damageMax(35),
-          attackRanged(false)
+          attackRanged(false),
+          price(0)
     {}
 };

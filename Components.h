@@ -269,7 +269,7 @@ public:
     int RollDamage() const
     {
         if (dmgMin_ >= dmgMax_) return dmgMin_;
-        return dmgMin_ + (rand() % (dmgMax_ - dmgMin_ + 1));
+        return dmgMin_ + oh::Rng::Instance().NextInt(dmgMax_ - dmgMin_ + 1);
     }
 
     void SetDamage(int minD, int maxD) { dmgMin_ = minD; dmgMax_ = maxD; }

@@ -66,7 +66,7 @@ void Projectile::Update(float dt)
 
     if (dist <= step + 10.f)
     {
-        target_->TakeDamage(damage_, type_);
+        target_->TakeDamage(damage_, type_, owner_);
 
         // Награда убийце, если жертва пала от этого выстрела
         if (target_->IsDead() && owner_ != 0)

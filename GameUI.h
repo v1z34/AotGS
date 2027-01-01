@@ -23,6 +23,22 @@ struct HeroPanelInfo
           armor(0.f), moveSpeed(0.f), attackSpeed(0.f) {}
 };
 
+// ─── Карточка героя для экрана покупки на старте ───
+struct HeroCardInfo
+{
+    sf::String name;
+    sf::String desc;          // описание из карты (Плюсы/Минусы/статы)
+    sf::String primary;       // «Сила/Ловкость/Разум»
+    int  str, agi, intel;
+    float attackRange;
+    bool ranged;
+    int  price;
+    sf::Color color;
+
+    HeroCardInfo() : str(0), agi(0), intel(0), attackRange(0.f),
+                     ranged(false), price(0), color(128, 128, 128) {}
+};
+
 class GameUI
 {
 public:
@@ -43,6 +59,12 @@ public:
     void Render(sf::RenderWindow& window);
 
     void RenderHeroPanel(sf::RenderWindow& window, const HeroPanelInfo& info);
+
+    // ─── Экран выбора героя на старте ───
+    void SetHeroCards(const std::vector<HeroCardInfo>& cards);
+    int  HeroPickAt(sf::Vector2i mousePx);           // индекс карточки под мышью (-1)
+    int  HoveredHeroCard() const { return hoveredHeroCard_; }
+    void RenderHeroPick(sf::RenderWindow& window);
 
     int ConsumeCastRequest();
     int ConsumeItemRequest();
@@ -102,6 +124,10 @@ private:
     std::vector<int>   shopSlotItemIds_;    // id предмета в слоте
     int                hoveredShopItem_;
     int                pendingBuyId_;
+
+    std::vector<HeroCardInfo> heroCards_;
+    std::vector<sf::FloatRect> heroCardRects_;
+    int                hoveredHeroCard_;
 
     sf::String         toastText_;    // текст всплывающей подсказки
     float              toastLeft_;   // сколько ещё показывать (сек)

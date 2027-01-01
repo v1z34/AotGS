@@ -164,12 +164,8 @@ void GameUI::LayoutShop(sf::RenderWindow& window)
     shopSlotItemIds_.clear();
     if (!shopOpen_) return;
 
-    sf::Vector2u ws = window.getSize();
-    float w = (float)ws.x;
-
-    const float panelW = 820.f;
-    const float px = (w - panelW) * 0.5f;
-    const float py = 48.f;          // отступ от таймера сверху
+    const float px = 10.f;              // лавка у левого края
+    const float py = 56.f;             // ниже таймера матча
 
     // Вкладки категорий
     const float tabW = 180.f, tabH = 28.f, tabGap = 6.f;
@@ -363,7 +359,7 @@ bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
     sf::Vector2f p((float)mousePx.x, (float)mousePx.y);
 
     int ai = AbilityAt(p);
-    if (ai >= 0)
+    if (ai >= 0 && ai < (int)abilities_.size())
     {
         Ability& ab = abilities_[ai];
         if (ab.IsClickable() && ab.IsReady())
@@ -374,7 +370,7 @@ bool GameUI::TryClick(sf::Vector2i mousePx, sf::Mouse::Button btn)
     int ii = ItemAt(p);
     if (ii >= 0)
     {
-        if (!items_[ii].Empty()) pendingItem_ = ii;
+        if (ii < (int)items_.size() && !items_[ii].Empty()) pendingItem_ = ii;
         return true;
     }
 
@@ -454,10 +450,34 @@ void GameUI::RenderSlot(sf::RenderWindow& window, const sf::FloatRect& r,
 
     if (cooldownFrac > 0.f)
     {
-        sf::RectangleShape cd(sf::Vector2f(r.width, r.height * cooldownFrac));
-        cd.setPosition(r.left, r.top);
-        cd.setFillColor(sf::Color(0, 0, 0, 160));
-        window.draw(cd);
+        // Круговая перезарядка (как дуга щита): сектор остатка, тает по кругу
+        sf::Vector2f c(r.left + r.width * 0.5f, r.top + r.height * 0.5f);
+        float rad = r.width * 0.5f - 2.f;
+        if (rad < 4.f) rad = 4.f;
+        const sf::Uint8 A = 165;
+        if (cooldownFrac >= 0.999f)
+        {
+            sf::CircleShape full(rad);
+            full.setOrigin(rad, rad);
+            full.setPosition(c);
+            full.setFillColor(sf::Color(0, 0, 0, A));
+            window.draw(full);
+        }
+        else
+        {
+            const int SEG = 24;
+            sf::VertexArray pie(sf::TriangleFan, SEG + 2);
+            pie[0].position = c;
+            pie[0].color = sf::Color(0, 0, 0, A);
+            for (int i = 0; i <= SEG; ++i)
+            {
+                float a = -1.5708f + cooldownFrac * 6.28318f * ((float)i / (float)SEG);
+                pie[i + 1].position = sf::Vector2f(
+                    c.x + std::cos(a) * rad, c.y + std::sin(a) * rad);
+                pie[i + 1].color = sf::Color(0, 0, 0, A);
+            }
+            window.draw(pie);
+        }
     }
 
     sf::RectangleShape border(sf::Vector2f(r.width, r.height));
@@ -607,7 +627,7 @@ void GameUI::RenderItemTooltip(sf::RenderWindow& window, int idx)
 
 void GameUI::Render(sf::RenderWindow& window)
 {
-    for (std::size_t i = 0; i < abilityRects_.size(); ++i)
+    for (std::size_t i = 0; i < abilityRects_.size() && i < abilities_.size(); ++i)
     {
         const Ability& ab = abilities_[i];
         bool empty = ab.name.isEmpty();
@@ -649,7 +669,7 @@ void GameUI::Render(sf::RenderWindow& window)
         }
     }
 
-    for (std::size_t i = 0; i < itemRects_.size(); ++i)
+    for (std::size_t i = 0; i < itemRects_.size() && i < items_.size(); ++i)
     {
         const Item& it = items_[i];
         if (it.Empty())
@@ -664,9 +684,11 @@ void GameUI::Render(sf::RenderWindow& window)
         }
     }
 
-    if (hoveredAbility_ >= 0 && !abilities_[hoveredAbility_].name.isEmpty())
+    if (hoveredAbility_ >= 0 && hoveredAbility_ < (int)abilities_.size()
+        && !abilities_[hoveredAbility_].name.isEmpty())
         RenderAbilityTooltip(window, hoveredAbility_);
-    else if (hoveredItem_ >= 0 && !items_[hoveredItem_].Empty())
+    else if (hoveredItem_ >= 0 && hoveredItem_ < (int)items_.size()
+        && !items_[hoveredItem_].Empty())
         RenderItemTooltip(window, hoveredItem_);
 
 	    if (shopOpen_) RenderShop(window);
@@ -702,12 +724,9 @@ void GameUI::Render(sf::RenderWindow& window)
 
 void GameUI::RenderShop(sf::RenderWindow& window)
 {
-    sf::Vector2u ws = window.getSize();
-    float w = (float)ws.x;
-
     const float panelW = 820.f;
-    const float px = (w - panelW) * 0.5f;
-    const float py = 48.f;
+    const float px = 10.f;              // лавка у левого края
+    const float py = 56.f;             // ниже таймера матча
     const float panelH = 28.f + 10.f + 4.f * (48.f + 6.f) + 12.f;
 
     sf::RectangleShape bg(sf::Vector2f(panelW, panelH));
@@ -992,4 +1011,166 @@ void GameUI::RenderHeroPanel(sf::RenderWindow& window, const HeroPanelInfo& p)
     combat.setOutlineThickness(1.f);
     combat.setPosition(x + 12.f, y + 136.f);
     window.draw(combat);
+}
+// ─────────────────────────────────────────────────────────────
+//  Экран выбора героя на старте (карточки из данных карты WC3)
+// ─────────────────────────────────────────────────────────────
+void GameUI::SetHeroCards(const std::vector<HeroCardInfo>& cards)
+{
+    heroCards_ = cards;
+}
+
+int GameUI::HeroPickAt(sf::Vector2i mousePx)
+{
+    sf::Vector2f p((float)mousePx.x, (float)mousePx.y);
+    for (std::size_t i = 0; i < heroCardRects_.size(); ++i)
+        if (heroCardRects_[i].contains(p)) return (int)i;
+    return -1;
+}
+
+void GameUI::RenderHeroPick(sf::RenderWindow& window)
+{
+    // Сетка карточек: 8 колонок x 4 ряда, карточка 150x132
+    const float cw = 150.f, ch = 132.f, gap = 6.f;
+    const int cols = 8;
+
+    sf::Vector2u ws = window.getSize();
+    float totalW = (float)cols * cw + (float)(cols - 1) * gap;
+    float gridX = ((float)ws.x - totalW) * 0.5f;
+    float gridY = 64.f;
+
+    sf::Color panelBg(15, 15, 25, 215);
+    if (!hasFont_) return;
+
+    // Заголовок
+    sf::Text title;
+    title.setFont(uiFont_);
+    title.setCharacterSize(26);
+    title.setString(L"Выбор героя — один герой на игрока");
+    title.setFillColor(sf::Color::White);
+    title.setOutlineColor(sf::Color::Black);
+    title.setOutlineThickness(2.f);
+    sf::FloatRect tb = title.getLocalBounds();
+    title.setOrigin(tb.left + tb.width * 0.5f, tb.top);
+    title.setPosition((float)ws.x * 0.5f, 16.f);
+    window.draw(title);
+
+    heroCardRects_.clear();
+    hoveredHeroCard_ = -1;
+    sf::Vector2i mp = sf::Mouse::getPosition(window);
+
+    for (std::size_t i = 0; i < heroCards_.size() && i < 32; ++i)
+    {
+        int col = (int)i % cols;
+        int row = (int)i / cols;
+        float x = gridX + (float)col * (cw + gap);
+        float y = gridY + (float)row * (ch + gap);
+        sf::FloatRect r(x, y, cw, ch);
+        heroCardRects_.push_back(r);
+
+        bool hov = r.contains(sf::Vector2f((float)mp.x, (float)mp.y));
+        if (hov) hoveredHeroCard_ = (int)i;
+
+        // карточка
+        sf::RectangleShape card(sf::Vector2f(cw, ch));
+        card.setPosition(x, y);
+        card.setFillColor(hov ? sf::Color(40, 42, 55, 235) : panelBg);
+        card.setOutlineColor(hov ? sf::Color(255, 220, 60) : sf::Color(200, 180, 80, 120));
+        card.setOutlineThickness(hov ? 2.f : 1.f);
+        window.draw(card);
+
+        // портрет
+        sf::CircleShape portrait(24.f);
+        portrait.setOrigin(24.f, 24.f);
+        portrait.setPosition(x + 27.f, y + 30.f);
+        portrait.setFillColor(heroCards_[i].color);
+        portrait.setOutlineColor(sf::Color::Black);
+        portrait.setOutlineThickness(2.f);
+        window.draw(portrait);
+
+        // имя
+        sf::Text nm;
+        nm.setFont(uiFont_);
+        nm.setCharacterSize(12);
+        nm.setString(heroCards_[i].name);
+        nm.setFillColor(sf::Color::White);
+        nm.setPosition(x + 56.f, y + 8.f);
+        window.draw(nm);
+
+        // основная характеристика
+        sf::String p = heroCards_[i].primary;
+        sf::Text pr;
+        pr.setFont(uiFont_);
+        pr.setCharacterSize(11);
+        pr.setString(p);
+        pr.setFillColor(sf::Color(200, 200, 210));
+        pr.setPosition(x + 56.f, y + 26.f);
+        window.draw(pr);
+
+        // статы
+        wchar_t buf[96];
+        swprintf(buf, 96, L"Сила %d  Ловк %d  Разум %d",
+                 heroCards_[i].str, heroCards_[i].agi, heroCards_[i].intel);
+        sf::Text st;
+        st.setFont(uiFont_);
+        st.setCharacterSize(11);
+        st.setString(sf::String(buf));
+        st.setFillColor(sf::Color(180, 190, 200));
+        st.setPosition(x + 8.f, y + 62.f);
+        window.draw(st);
+
+        swprintf(buf, 96, L"Дальность %.0f  %s",
+                 heroCards_[i].attackRange,
+                 heroCards_[i].ranged ? L"дальний" : L"ближний");
+        sf::Text rg;
+        rg.setFont(uiFont_);
+        rg.setCharacterSize(11);
+        rg.setString(sf::String(buf));
+        rg.setFillColor(sf::Color(180, 190, 200));
+        rg.setPosition(x + 8.f, y + 80.f);
+        window.draw(rg);
+
+        // цена
+        sf::Text price;
+        price.setFont(uiFont_);
+        price.setCharacterSize(13);
+        swprintf(buf, 96, L"%d золота", heroCards_[i].price);
+        price.setString(sf::String(buf));
+        price.setFillColor(sf::Color(255, 215, 80));
+        price.setPosition(x + 8.f, y + ch - 22.f);
+        window.draw(price);
+    }
+
+    // Тултип с описанием из карты
+    if (hoveredHeroCard_ >= 0 && hoveredHeroCard_ < (int)heroCards_.size())
+    {
+        const HeroCardInfo& hc = heroCards_[hoveredHeroCard_];
+        sf::Text t;
+        t.setFont(uiFont_);
+        t.setCharacterSize(13);
+        t.setString(hc.desc);
+        t.setFillColor(sf::Color::White);
+
+        sf::FloatRect gb = t.getGlobalBounds();
+        float padX = 10.f, padY = 8.f;
+        float boxW = gb.width + 2.f * padX;
+        float boxH = gb.height + 2.f * padY;
+
+        const sf::FloatRect& cr = heroCardRects_[hoveredHeroCard_];
+        float boxX = cr.left + cr.width * 0.5f - boxW * 0.5f;
+        float boxY = cr.top - boxH - 6.f;
+        if (boxY < 4.f) boxY = cr.top + cr.height + 6.f;
+        if (boxX < 4.f) boxX = 4.f;
+        if (boxX + boxW > (float)ws.x - 4.f) boxX = (float)ws.x - boxW - 4.f;
+
+        sf::RectangleShape bg(sf::Vector2f(boxW, boxH));
+        bg.setPosition(boxX, boxY);
+        bg.setFillColor(sf::Color(20, 20, 30, 235));
+        bg.setOutlineColor(sf::Color(200, 180, 80));
+        bg.setOutlineThickness(1.f);
+        window.draw(bg);
+
+        t.setPosition(boxX + padX, boxY + padY);
+        window.draw(t);
+    }
 }

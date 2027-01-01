@@ -125,6 +125,189 @@ inline void DrawHeroGlow(sf::RenderTarget& target, sf::Vector2f pos,
     }
 }
 
+
+// ─────────────────────────────────────────────────────────────
+//  Командное кольцо под персонажем: свой/чужой + цвет команды.
+//  Свой  — гладкое кольцо цвета команды с белым ядром.
+//  Чужой — «рваное» кольцо с шипами (агрессивный узор).
+// ─────────────────────────────────────────────────────────────
+inline void DrawTeamRing(sf::RenderTarget& target, sf::Vector2f pos,
+                         float radius, sf::Color color, bool ally)
+{
+    if (ally)
+    {
+        sf::CircleShape ring(radius);
+        ring.setOrigin(radius, radius);
+        ring.setPosition(pos);
+        ring.setFillColor(sf::Color::Transparent);
+        ring.setOutlineColor(sf::Color(color.r, color.g, color.b, 200));
+        ring.setOutlineThickness(2.5f);
+        target.draw(ring);
+
+        sf::CircleShape core(radius * 0.55f);
+        core.setOrigin(radius * 0.55f, radius * 0.55f);
+        core.setPosition(pos);
+        core.setFillColor(sf::Color::Transparent);
+        core.setOutlineColor(sf::Color(255, 255, 255, 120));
+        core.setOutlineThickness(1.5f);
+        target.draw(core);
+    }
+    else
+    {
+        sf::CircleShape ring(radius);
+        ring.setOrigin(radius, radius);
+        ring.setPosition(pos);
+        ring.setFillColor(sf::Color::Transparent);
+        ring.setOutlineColor(sf::Color(color.r, color.g, color.b, 200));
+        ring.setOutlineThickness(2.5f);
+        target.draw(ring);
+
+        // 8 шипов вокруг кольца — «враждебный» узор
+        for (int i = 0; i < 8; ++i)
+        {
+            float a = (float)i * (3.14159265f * 2.f / 8.f);
+            sf::Vector2f dir(std::cos(a), std::sin(a));
+            sf::RectangleShape spike(sf::Vector2f(9.f, 3.f));
+            spike.setOrigin(0.f, 1.5f);
+            spike.setPosition(pos + dir * radius);
+            spike.setRotation(a * 57.295779f);
+            spike.setFillColor(sf::Color(color.r, color.g, color.b, 220));
+            target.draw(spike);
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Грозовой щит (шейдер): мягкое электрическое кольцо ВОКРУГ героя.
+//  Готов — дышит мягкими волнами; на кд — растущая дуга заряда.
+//  Всё жёстко умножается на band → никаких квадратов и покрытия героя.
+// ─────────────────────────────────────────────────────────────
+inline void DrawStormShield(sf::RenderTarget& target, sf::Vector2f pos,
+                            float radius, float charge)
+{
+    static sf::Clock stormClock;
+    static sf::Shader shieldShader;
+    static int state = 0;
+    if (state == 0)
+    {
+        static const char* SRC =
+            "uniform vec2 center;\n"
+            "uniform float radius_px;\n"
+            "uniform float charge;\n"
+            "uniform float time;\n"
+            "void main()\n"
+            "{\n"
+            "    vec2 d = gl_FragCoord.xy - center;\n"
+            "    float r = length(d) / radius_px;\n"
+            // мягкое кольцо: плавный вход и выход (никогда не квадрат)
+            "    float band = smoothstep(0.80, 0.98, r) * (1.0 - smoothstep(1.02, 1.20, r));\n"
+            // плавные бегущие волны по углу+времени (вместо резкого шума)
+            "    float ang = atan(d.y, d.x);\n"
+            "    float w = 0.5 + 0.25 * sin(ang * 5.0 + time * 2.1)\n"
+            "              + 0.15 * sin(ang * 9.0 - time * 1.6)\n"
+            "              + 0.10 * sin(ang * 15.0 + time * 2.8);\n"
+            // дуга заряда растёт от верха по часовой; мягкий передний фронт
+            "    float a0 = fract((ang + 3.14159) / 6.28318);\n"
+            "    float inArc = smoothstep(a0, a0 + 0.03, charge + 0.03) ;\n"
+            "    float ready = step(0.999, charge);\n"
+            "    float breathe = 0.5 + 0.5 * sin(time * 1.4);\n"
+            "    float a = band * (0.30 + 0.30 * w) * ready * (0.8 + 0.2 * breathe)\n"
+            "            + band * (0.12 + 0.10 * w) * (1.0 - ready)\n"
+            "            + band * inArc * 0.45 * (1.0 - ready);\n"
+            "    vec3 col = vec3(0.30, 0.55, 1.0);\n"
+            "    gl_FragColor = vec4(col * a, 1.0);\n"
+            "}\n";
+        if (sf::Shader::isAvailable() && shieldShader.loadFromMemory(SRC, sf::Shader::Fragment))
+            state = 1;
+        else
+            state = 2;
+    }
+
+    float t = stormClock.getElapsedTime().asSeconds();
+
+    if (state == 1)
+    {
+        sf::Vector2i pix = target.mapCoordsToPixel(pos);
+        sf::Vector2u sz = target.getSize();
+        float cx = (float)pix.x + 0.5f;
+        float cy = (float)sz.y - (float)pix.y - 0.5f;
+        sf::Vector2i edge = target.mapCoordsToPixel(pos + sf::Vector2f(radius, 0.f));
+        float dx = (float)(edge.x - pix.x);
+        float rpx = (dx < 0.f) ? -dx : dx;
+        if (rpx < 8.f) rpx = 8.f;
+
+        shieldShader.setUniform("center", sf::Glsl::Vec2(cx, cy));
+        shieldShader.setUniform("radius_px", rpx);
+        shieldShader.setUniform("charge", charge);
+        shieldShader.setUniform("time", t);
+
+        sf::VertexArray quad(sf::TriangleStrip, 4);
+        quad[0].position = sf::Vector2f(pos.x - radius * 1.25f, pos.y - radius * 1.25f);
+        quad[1].position = sf::Vector2f(pos.x + radius * 1.25f, pos.y - radius * 1.25f);
+        quad[2].position = sf::Vector2f(pos.x - radius * 1.25f, pos.y + radius * 1.25f);
+        quad[3].position = sf::Vector2f(pos.x + radius * 1.25f, pos.y + radius * 1.25f);
+
+        sf::RenderStates states;
+        states.shader = &shieldShader;
+        states.blendMode = sf::BlendMode(sf::BlendMode::One, sf::BlendMode::One);
+        target.draw(quad, states);
+    }
+    else
+    {
+        // фолбэк: мягкое кольцо + растущие точки-дуги
+        float rr = radius * 0.85f;
+        sf::CircleShape ring(rr);
+        ring.setOrigin(rr, rr);
+        ring.setPosition(pos);
+        ring.setFillColor(sf::Color::Transparent);
+        ring.setOutlineColor(sf::Color(90, 150, 255, (sf::Uint8)(50 + 90.f * charge)));
+        ring.setOutlineThickness(2.f);
+        target.draw(ring);
+
+        int dots = (int)(20.f * charge);
+        for (int i = 0; i < dots; ++i)
+        {
+            float a = (float)i * (6.2831f / 20.f) - 1.5708f; // от верха по часовой
+            sf::CircleShape dot(2.f);
+            dot.setOrigin(2.f, 2.f);
+            dot.setPosition(pos + sf::Vector2f(std::cos(a), std::sin(a)) * rr);
+            dot.setFillColor(sf::Color(180, 220, 255));
+            target.draw(dot);
+        }
+    }
+}
+
+//  Разряд молнии: зигзаг от неба в цель + вспышка удара.
+// ─────────────────────────────────────────────────────────────
+inline void DrawLightningBolt(sf::RenderTarget& target, sf::Vector2f to,
+                              float seed)
+{
+    sf::Vector2f from(to.x + std::sin(seed * 13.7f) * 40.f, to.y - 150.f);
+
+    const int N = 7;
+    sf::Vertex line[N];
+    for (int i = 0; i < N; ++i)
+    {
+        float t = (float)i / (float)(N - 1);
+        sf::Vector2f p = from + (to - from) * t;
+        if (i > 0 && i < N - 1)
+            p.x += std::sin(seed * 91.f + (float)i * 5.3f) * 14.f;
+        line[i].position = p;
+        line[i].color = sf::Color(220, 235, 255);
+    }
+    target.draw(line, N, sf::LineStrip);
+    target.draw(line, N, sf::LineStrip);
+
+    // вспышка в точке удара
+    sf::CircleShape flash(14.f);
+    flash.setOrigin(14.f, 14.f);
+    flash.setPosition(to);
+    flash.setFillColor(sf::Color(180, 210, 255, 90));
+    flash.setOutlineColor(sf::Color(240, 250, 255, 200));
+    flash.setOutlineThickness(2.f);
+    target.draw(flash);
+}
+
 class Character
 {
 public:
@@ -151,7 +334,8 @@ public:
 	virtual const sf::String& Name() const = 0;
 
 	virtual void Heal(int amount) = 0;
-    virtual void TakeDamage(int amount, DamageType type) = 0;
+    // атакующий передаётся для ответных эффектов (Грозовой щит); allowProc=false — сам ответ
+    virtual void TakeDamage(int amount, DamageType type, Character* attacker = 0, bool allowProc = true) = 0;
 
 	// ─── Награды за убийство ───
 	virtual int  GoldReward() const { return 0; } // жертва отдаёт убийце столько золота
@@ -167,6 +351,7 @@ public:
     virtual float AuraRadius() const = 0;
     virtual const StatBonus& AuraBonus() const = 0;
 
+    virtual int  EntId() const = 0;   // идентификатор сущности (сеть/реплеи)
     virtual void RecalculateStats() = 0;
     virtual void ClearExternalBonuses() = 0;
     virtual void AddExternalBonus(const StatBonus& b) = 0;
@@ -211,6 +396,7 @@ private:
     StatBonus auraBonus_;
     float auraRadius_;
 	int gold_;
+    int entId_;
     std::vector<Item> inventory_;
 
     // Последние рассчитанные атрибуты (для панели героя)
@@ -219,6 +405,17 @@ private:
     // Временные бонусы от эликсиров (тикают в Update)
     struct Buff { StatBonus bonus; float left; };
     std::vector<Buff> buffs_;
+
+    // ─── Золотая сфера (центр карты) ───
+    bool  sphereActive_;     // герой держит сферу
+
+    // ─── Грозовой щит (предмет) ───
+    bool  stormHas_;          // предмет в инвентаре
+    float stormCdLeft_;        // сколько осталось перезарядки
+    float stormCdMax_;        // длительность перезарядки
+    int   stormDmg_;           // урон разряда
+    float lightningT_;         // таймер визуального разряда
+    sf::Vector2f lightningTo_; // куда ударила молния
 
 public:
     Hero(const HeroBlueprint& bp, sf::Vector2f pos, int ownerId)
@@ -242,9 +439,12 @@ public:
 		  baseMoveSpeed_(bp.moveSpeed),
           combinedBonus_(), externalBonus_(),
           hasAura_(false), auraBonus_(), auraRadius_(0.f),
-		  gold_(500), inventory_(),
+		  gold_(500), entId_(oh::NextEntityId()), inventory_(),
 		  lastStr_(0.f), lastAgi_(0.f), lastInt_(0.f),
-		  buffs_()
+		  buffs_(),
+		  sphereActive_(false),
+		  stormHas_(false), stormCdLeft_(0.f), stormCdMax_(8.f),
+		  stormDmg_(150), lightningT_(0.f), lightningTo_(0.f, 0.f)
     {
         abilities_ = bp.abilities;
         for (std::size_t i = 0; i < abilities_.size(); ++i)
@@ -286,7 +486,20 @@ public:
 
 	void TakeDamage(int amount) { TakeDamage(amount, DamageType::Physical); }
 
+	int EntId() const override { return entId_; }
 	int Gold() const { return gold_; }
+
+	// Золотая сфера: баф из карты WC3 (вампиризм +15%, скорость -7%)
+	void SetSphere(bool on)
+	{
+	    if (sphereActive_ == on) return;
+	    sphereActive_ = on;
+	    RecalculateStats();
+	}
+	bool HasSphere() const { return sphereActive_; }
+
+	// фонтан: восстановление маны (доля от максимума)
+	void RestoreMana(int amount) { if (amount > 0) mana_.Add(amount); }
     void AddGold(int v) { if (v > 0) gold_ += v; }
     bool SpendGold(int v) { if (v < 0 || gold_ < v) return false; gold_ -= v; return true; }
 
@@ -405,12 +618,12 @@ public:
         return false;
     }
 
-	void TakeDamage(int amount, DamageType type) override
+	void TakeDamage(int amount, DamageType type, Character* attacker = 0, bool allowProc = true) override
 	{
 	    if (health_.IsDead()) return;
 	
 	    if (combinedBonus_.dodgePct > 0.f
-	        && (rand() % 100) < (int)combinedBonus_.dodgePct)
+	        && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.dodgePct)
 	        return;
 	
 	    float resist = (type == DamageType::Magical)
@@ -430,6 +643,20 @@ public:
 	    health_.TakeDamage(amount);
 	    if (amount > 0 && !health_.IsDead())
 	        hitFlash_ = 0.12f;
+
+	    // ─── Грозовой щит: первого ударившего поражает разряд молнии ───
+	    if (allowProc && stormHas_ && !health_.IsDead()
+	        && attacker != 0 && attacker != this && !attacker->IsDead()
+	        && attacker->OwnerId() != ownerId_
+	        && stormCdLeft_ <= 0.f)
+	    {
+	        stormCdLeft_ = stormCdMax_;
+	        lightningTo_ = attacker->Position();
+	        lightningT_ = 0.35f;
+	        attacker->TakeDamage(stormDmg_, DamageType::Magical, this, false);
+	        if (attacker->IsDead())          // награда за добивание молнией
+	            CollectBounty(attacker);
+	    }
 	}
 
 	 std::vector<Projectile> TakePendingProjectiles()
@@ -492,9 +719,21 @@ void RecalculateStats()
     for (std::size_t i = 0; i < buffs_.size(); ++i)
         total.Add(buffs_[i].bonus);
 
+    // Золотая сфера (баф из карты: вампиризм, замедление носителя)
+    if (sphereActive_)
+    {
+        total.lifestealPhysPct += 15.f;
+        total.moveSpeedPct    -= 7.f;
+    }
+
+	stormHas_ = false;
 	for (std::size_t i = 0; i < inventory_.size(); ++i)
-        if (!inventory_[i].Empty())
+        {
+            if (inventory_[i].Empty()) continue;
             total.Add(inventory_[i].bonus);
+            if (inventory_[i].id == oh::ITEM_ID_STORM_SHIELD)
+                stormHas_ = true;
+        }
 
     for (std::size_t i = 0; i < abilities_.size(); ++i)
     {
@@ -601,6 +840,8 @@ void RecalculateStats()
 
 		if (meleeAnim_ > 0.f) meleeAnim_ -= dt;
 		if (hitFlash_ > 0.f) hitFlash_ -= dt;
+		if (stormCdLeft_ > 0.f) stormCdLeft_ -= dt;
+		if (lightningT_ > 0.f) lightningT_ -= dt;
 
 	    if (effects_.HasStun())
 	    {
@@ -657,14 +898,14 @@ void RecalculateStats()
 				    int dmg = attack_.RollDamage();
 				
 				    if (combinedBonus_.critChancePct > 0.f
-				        && (rand() % 100) < (int)combinedBonus_.critChancePct)
+				        && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.critChancePct)
 				        dmg = (int)(dmg * (1.f + combinedBonus_.critDamagePct * 0.01f));
 				
 				    if (attack_.IsRanged())
 				    {
 				        float stunDur = 0.f;
 				        if (combinedBonus_.stunChancePct > 0.f
-				            && (rand() % 100) < (int)combinedBonus_.stunChancePct)
+				            && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.stunChancePct)
 				            stunDur = combinedBonus_.stunDuration;
 				
 				        pending_.push_back(Projectile(
@@ -676,7 +917,7 @@ void RecalculateStats()
 				    }
 				    else
 				    {
-				        target_->TakeDamage(dmg, DamageType::Physical);
+				        target_->TakeDamage(dmg, DamageType::Physical, this);
 
 				        if (target_->IsDead())
 				            CollectBounty(target_);
@@ -685,7 +926,7 @@ void RecalculateStats()
 				            health_.Heal((int)(dmg * combinedBonus_.lifestealPhysPct * 0.01f));
 				
 				        if (combinedBonus_.stunChancePct > 0.f
-				            && (rand() % 100) < (int)combinedBonus_.stunChancePct)
+				            && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.stunChancePct)
 				            target_->ApplyStun(combinedBonus_.stunDuration);
 				
 				        if (combinedBonus_.slowOnHitPct > 0.f)
@@ -716,9 +957,23 @@ void RecalculateStats()
 	
 	// ─── Свечение героя (шейдер): золотой ореол, чтобы отличать от крипов ───
 	sf::Color glowColor = renderer_.BaseColor();
+	if (sphereActive_) glowColor = sf::Color(255, 210, 60); // носитель сферы светится золотом
 	if (effects_.HasStun())       glowColor = sf::Color(170, 190, 210); // стан — ледяной
 	else if (effects_.HasSlow())  glowColor = sf::Color(140, 200, 255); // слоу — синий
 	DrawHeroGlow(target, physics_.Position(), 58.f, glowColor);
+
+	// Грозовой щит: электрическое кольцо (готов) или дуга заряда (кд)
+	if (stormHas_)
+	{
+		float charge = (stormCdMax_ > 0.f) ? 1.f - stormCdLeft_ / stormCdMax_ : 1.f;
+		if (charge < 0.f) charge = 0.f;
+		if (charge > 1.f) charge = 1.f;
+		DrawStormShield(target, physics_.Position(), 44.f, charge);
+	}
+
+	// Визуальный разряд молнии
+	if (lightningT_ > 0.f)
+		DrawLightningBolt(target, lightningTo_, lightningT_ * 30.f);
 
 	renderer_.Render(target, physics_.Position());
 
@@ -872,6 +1127,7 @@ private:
 
     // Награда за убийство этого крипа
     int goldReward_, xpReward_;
+    int entId_;
 
 
 public:
@@ -889,7 +1145,7 @@ public:
 		  baseMoveSpeed_(150.f),
           combinedBonus_(), externalBonus_(),
           hasAura_(false), auraBonus_(), auraRadius_(0.f),
-          goldReward_(30), xpReward_(45)
+          goldReward_(30), xpReward_(45), entId_(oh::NextEntityId())
     {
         RecalculateStats();
         health_.FullHeal();
@@ -911,6 +1167,7 @@ public:
 	const sf::String& Name() const { return name_; }
 	bool IsMoving() const { return follower_.IsMoving(); }
 
+	int EntId() const override { return entId_; }
 	// Награда за убийство крипа
 	int  GoldReward() const override { return goldReward_; }
 	int  XPReward()  const override { return xpReward_; }
@@ -939,12 +1196,12 @@ public:
 
 	void TakeDamage(int amount) { TakeDamage(amount, DamageType::Physical); }
 
-	void TakeDamage(int amount, DamageType type) override
+	void TakeDamage(int amount, DamageType type, Character* attacker = 0, bool allowProc = true) override
 	{
 	    if (health_.IsDead()) return;
 	
 	    if (combinedBonus_.dodgePct > 0.f
-	        && (rand() % 100) < (int)combinedBonus_.dodgePct)
+	        && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.dodgePct)
 	        return;
 	
 	    float resist = (type == DamageType::Magical)
@@ -1114,7 +1371,7 @@ void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float
 {
     float stunDur = 0.f;
     if (combinedBonus_.stunChancePct > 0.f
-        && (rand() % 100) < (int)combinedBonus_.stunChancePct)
+        && (oh::Rng::Instance().NextInt(100)) < (int)combinedBonus_.stunChancePct)
         stunDur = combinedBonus_.stunDuration;
 
     Projectile p(physics_.Position(), target_, dmg, stunDur, projectileSpeed_,
@@ -1127,7 +1384,7 @@ void ConfigureCreep(const sf::String& name,int hp, int dmgMin, int dmgMax, float
 }
 		            else
 		            {
-		                target_->TakeDamage(dmg);
+		                target_->TakeDamage(dmg, DamageType::Physical, this);
 		                meleeAnim_ = 0.25f;
 		            }
 		        }

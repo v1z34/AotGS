@@ -797,5 +797,15 @@ std::vector<Item> ItemFactory::MakeCatalog()
     list.push_back(MakeUsable(5009, L"Подглядыватель", L"Бодрит: восстанавливает 80 HP и 80 маны. Заряды: 3.",
         'P', sf::Color(180, 200, 160), 160, 3, 80, 80));
 
+    // Грозовой щит: ответная молния первому атакующему (id 4100)
+    {
+        StatBonus b; b.magicResistPct = 8.f; b.hpFlat = 90.f;
+        Item it = MakeBase(4100, L"Грозовой щит",
+            L"Первого ударившего атакующего поражает разряд молнии (150 маг. урона). "
+            L"После этого щит перезаряжается 8 сек. +8% маг. сопр., +90 HP.",
+            'L', sf::Color(120, 170, 255), 900, ItemCategory::Other, b);
+        list.push_back(it);
+    }
+
     return list;
 }
