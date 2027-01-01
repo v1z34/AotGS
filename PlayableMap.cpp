@@ -2,8 +2,6 @@
 #include "HeroFactory.h"
 #include "ItemFactory.h"
 #include <algorithm>
-#include "ResourceManager.h"
-#include <iostream>
 
 PlayableMap::PlayableMap()
     :
@@ -111,12 +109,6 @@ PlayableMap::PlayableMap()
     sf::Color(210, 90, 70), 2);
 
     selected_ = &hero;
-
-	if (sf::Font* f = FONT("Fonts/common"))
-		ui_.SetFont(*f);
-	else
-		std::cout << "PlayableMap: шрифт Fonts/arialmt не найден\n";
-
     ui_.Init((unsigned int)hero.AbilityCount());
     ui_.SetAbilities(hero.Abilities());
 

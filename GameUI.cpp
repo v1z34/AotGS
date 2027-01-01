@@ -129,86 +129,10 @@ GameUI::GameUI()
       pendingBuyId_(-1),
       toastLeft_(0.f)
 {
-}
-
-void GameUI::SetFont(const sf::Font& font)
-{
-    uiFont_ = font;
-    hasFont_ = true;
-}
-
-void GameUI::SetShopCatalog(const std::vector<Item>& catalog)
-{
-    shopCatalog_ = catalog;
-}
-
-void GameUI::OpenShop()  { shopOpen_ = true; }
-void GameUI::CloseShop() { shopOpen_ = false; hoveredShopItem_ = -1; }
-
-int GameUI::ConsumeBuyRequest()
-{
-    int v = pendingBuyId_;
-    pendingBuyId_ = -1;
-    return v;
-}
-
-const Item* GameUI::FindCatalogItem(int id) const
-{
-    for (std::size_t i = 0; i < shopCatalog_.size(); ++i)
-        if (shopCatalog_[i].id == id) return &shopCatalog_[i];
-    return 0;
-}
-
-void GameUI::LayoutShop(sf::RenderWindow& window)
-{
-    shopRects_.clear();
-    shopTabRects_.clear();
-    shopSlotItemIds_.clear();
-    if (!shopOpen_) return;
-
-    sf::Vector2u ws = window.getSize();
-    float w = (float)ws.x;
-
-    const float panelW = 820.f;
-    const float px = (w - panelW) * 0.5f;
-    const float py = 48.f;          // отступ от таймера сверху
-
-    // Вкладки категорий
-    const float tabW = 180.f, tabH = 28.f, tabGap = 6.f;
-    for (int i = 0; i < 4; ++i)
-    {
-        shopTabRects_.push_back(sf::FloatRect(
-            px + (float)i * (tabW + tabGap), py, tabW, tabH));
-    }
-
-    // Сетка слотов 48x48 (4 ряда по 14 — влезает весь каталог)
-    const float slot = 48.f, gap = 6.f;
-    const int   cols = 14, rows = 4;
-    const float gridX = px;
-    const float gridY = py + tabH + 10.f;
-
-    int placed = 0;
-    for (std::size_t i = 0; i < shopCatalog_.size(); ++i)
-    {
-        const Item& it = shopCatalog_[i];
-        if (!it.shopItem && !it.IsRecipe()) continue;
-
-        int cat = (int)it.category;
-        if (it.IsRecipe()) cat = 3; // рецепты в "Прочее"
-        if (cat != shopCategory_) continue;
-
-        if (placed >= cols * rows) break;
-
-        int col = placed % cols;
-        int row = placed / cols;
-
-        sf::FloatRect r(gridX + col * (slot + gap),
-                        gridY + row * (slot + gap),
-                        slot, slot);
-        shopRects_.push_back(r);
-        shopSlotItemIds_.push_back(it.id);
-        ++placed;
-    }
+    if (uiFont_.loadFromFile("Resources/Fonts/arialmt.ttf"))
+        hasFont_ = true;
+    else
+        std::cout << "GameUI: не удалось загрузить шрифт arialmt.ttf\n";
 }
 
 void GameUI::SetShopCatalog(const std::vector<Item>& catalog)
